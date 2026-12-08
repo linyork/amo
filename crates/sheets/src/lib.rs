@@ -1,9 +1,14 @@
 //! Google Sheets API 讀取，轉成 `amo_core` 的 struct。
 //!
-//! P2a：解析 `spreadsheets.values.batchGet` 的回應（不碰網路）。
-//! P2b：認證與 HTTP。
+//! - `config`：讀本機的 `config.toml`
+//! - `auth`：service account → JWT → access token
+//! - `client`：呼叫 batchGet
+//! - `parse`：把回應解析成 core 的 struct（不碰網路，可單獨測試）
 
+mod auth;
 mod cell;
+mod client;
+pub mod config;
 pub mod error;
 mod parse;
 
@@ -11,6 +16,8 @@ use amo_core::model::Portfolio;
 use serde::Deserialize;
 
 use crate::cell::{Cell, Grid};
+pub use crate::client::fetch_portfolio;
+pub use crate::config::Config;
 pub use crate::error::SheetsError;
 
 /// batchGet 要讀的三個範圍，順序固定：API 回傳的 `valueRanges` 會照這個順序排。

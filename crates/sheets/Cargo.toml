@@ -7,9 +7,13 @@ publish.workspace = true
 [dependencies]
 amo-core = { version = "0.1.0", path = "../core" }
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
+directories = "6"
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem", "rust_crypto"] }
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "form", "query", "native-tls", "charset"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.21"
+toml = "1"
 
 [lints]
 workspace = true
