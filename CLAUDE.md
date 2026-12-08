@@ -22,4 +22,5 @@
 - 依賴方向：`app → sheets → core`。`core` 不可以有任何 I/O。
 - 漲紅跌綠（台股慣例）。
 - 金鑰、`config.toml`、快取檔都不可以進 git。
+- **機敏資訊只留在本機**：Sheet ID、service account 金鑰、token、密碼等，不可以出現在對話回覆、程式碼、測試資料、log、commit 或 Claude 的記憶檔裡。程式只在執行時從本機設定檔讀取；Claude 不讀取 `config.toml` 或金鑰檔的內容，只用路徑與欄位名稱指稱它們。測試資料一律用假的 ID。
 - 每個階段結束時：`cargo fmt`、`cargo clippy -- -D warnings`、`cargo test` 都要通過。
