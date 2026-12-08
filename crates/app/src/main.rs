@@ -12,6 +12,7 @@ mod views;
 
 use std::path::PathBuf;
 
+use amo_core::cashflow::DEFAULT_RESERVE_MONTHS;
 use chrono::{Local, NaiveDate};
 use eframe::egui;
 
@@ -44,6 +45,8 @@ struct AmoApp {
     tab: Tab,
     /// 總覽頁的 UI 狀態（走勢圖期間）
     overview: views::overview::State,
+    /// 準備金月數：投資頁（再平衡）和收支頁共用同一個值
+    reserve_months: u32,
     /// 畫面上的資料：可能來自快取，也可能是剛抓到的。`None` = 還沒有任何資料。
     data: Option<Loaded>,
     /// 抓最新資料的狀態，和 `data` 分開：有舊資料時也可以同時在抓。
@@ -75,6 +78,7 @@ impl AmoApp {
         AmoApp {
             tab: Tab::default(),
             overview: views::overview::State::default(),
+            reserve_months: DEFAULT_RESERVE_MONTHS,
             data,
             fetch,
             cache_path,
@@ -155,7 +159,7 @@ impl eframe::App for AmoApp {
             }
             Some(loaded) => match self.tab {
                 Tab::Overview => views::overview::show(ui, loaded, &mut self.overview),
-                Tab::Invest => views::invest::show(ui, loaded),
+                Tab::Invest => views::invest::show(ui, loaded, &mut self.reserve_months),
                 Tab::Cashflow => views::cashflow::show(ui, loaded),
             },
         });
