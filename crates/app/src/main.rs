@@ -42,6 +42,8 @@ fn today() -> NaiveDate {
 /// 整個 app 的狀態。
 struct AmoApp {
     tab: Tab,
+    /// 總覽頁的 UI 狀態（走勢圖期間）
+    overview: views::overview::State,
     /// 畫面上的資料：可能來自快取，也可能是剛抓到的。`None` = 還沒有任何資料。
     data: Option<Loaded>,
     /// 抓最新資料的狀態，和 `data` 分開：有舊資料時也可以同時在抓。
@@ -72,6 +74,7 @@ impl AmoApp {
 
         AmoApp {
             tab: Tab::default(),
+            overview: views::overview::State::default(),
             data,
             fetch,
             cache_path,
@@ -151,7 +154,7 @@ impl eframe::App for AmoApp {
                 ui.label("還沒有資料。");
             }
             Some(loaded) => match self.tab {
-                Tab::Overview => views::overview::show(ui, loaded),
+                Tab::Overview => views::overview::show(ui, loaded, &mut self.overview),
                 Tab::Invest => views::invest::show(ui, loaded),
                 Tab::Cashflow => views::cashflow::show(ui, loaded),
             },

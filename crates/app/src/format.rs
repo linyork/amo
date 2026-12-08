@@ -50,7 +50,6 @@ pub fn points(value: f64) -> String {
 
 /// 以「萬」為單位（圖表軸用）。1000 萬以上不顯示小數。
 /// `7327399` → `732.7萬`，`123456789` → `12,346萬`
-#[cfg_attr(not(test), expect(dead_code, reason = "P4b 圖表的 Y 軸才會用到"))]
 pub fn wan(value: f64) -> String {
     let wan = value / 10_000.0;
     if wan.abs() >= 1_000.0 {

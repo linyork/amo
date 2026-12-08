@@ -1,20 +1,160 @@
-//! 總覽頁（PLAN §4）：KPI 卡片、總資產走勢（P4b）、回撤（P4b）。
+//! 總覽頁（PLAN §4）：KPI 卡片、總資產走勢、回撤。
 
 use amo_core::allocation::CASH_CATEGORY;
 use amo_core::model::Portfolio;
-use amo_core::trend::{Period, period_change};
+use amo_core::trend::{self, Period, period_change};
 use eframe::egui;
+use egui_plot::{Line, PlotPoints};
 
 use crate::derived::Loaded;
+use crate::views::chart;
 use crate::{format, theme};
 
 /// 實體資產卡片要附「避險」的占配置比
 const HEDGE_CATEGORY: &str = "避險";
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded) {
-    kpi_cards(ui, loaded);
-    ui.add_space(16.0);
-    ui.weak("總資產走勢、回撤（P4b）");
+/// 總覽頁自己的 UI 狀態（切換分頁再回來時要保留）。
+#[derive(Debug, Default)]
+pub struct State {
+    /// 走勢圖的期間，預設 1 年
+    pub period: Period,
+}
+
+pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        kpi_cards(ui, loaded);
+        ui.add_space(20.0);
+        asset_trend(ui, loaded, state);
+        ui.add_space(20.0);
+        drawdown(ui, loaded, state.period);
+    });
+}
+
+// ── 總資產走勢 ─────────────────────────────────────────────
+
+fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
+    let daily = &loaded.derived.daily;
+    let neutral = ui.visuals().text_color();
+
+    ui.horizontal(|ui| {
+        ui.heading("總資產走勢");
+        ui.add_space(12.0);
+        for period in Period::ALL {
+            ui.selectable_value(&mut state.period, period, period.label());
+        }
+        if let Some(change) = period_change(daily, state.period) {
+            ui.add_space(12.0);
+            let mut text = format::signed_amount(change.amount);
+            if let Some(rate) = change.rate {
+                text.push_str(&format!("（{}）", format::signed_percent(rate)));
+            }
+            ui.colored_label(theme::change_color(change.amount, neutral), text);
+            ui.weak(format!("自 {} 起", change.from.date));
+        }
+    });
+
+    // window 回傳的是 daily 的一段切片，沒有複製資料
+    let points = trend::window(daily, state.period);
+    if points.is_empty() {
+        ui.weak("沒有快照資料");
+        return;
+    }
+    // 面積填到期間內的最低點，而不是 0：否則一千萬上下的起伏會被壓成一條平線
+    let floor = points.iter().map(|p| p.total).fold(f64::INFINITY, f64::min);
+    let line = Line::new(
+        "總資產",
+        points
+            .iter()
+            .map(|p| [chart::date_to_x(p.date), p.total])
+            .collect::<PlotPoints>(),
+    )
+    .color(theme::TREND)
+    // egui_plot 的填色基準是 f32；一千萬級的金額轉 f32 誤差在 1 元以內，畫圖用夠了
+    .fill(floor as f32);
+
+    chart::plot("asset_trend", 260.0)
+        .y_axis_formatter(|mark, _| format::wan(mark.value))
+        .label_formatter(|hover| chart::hover_label(hover, format::amount))
+        .show(ui, |plot_ui| plot_ui.line(line));
+}
+
+// ── 回撤 ───────────────────────────────────────────────────
+
+fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period) {
+    let d = &loaded.derived;
+    ui.heading("回撤");
+    let Some(summary) = &d.drawdown_summary else {
+        ui.weak("沒有快照資料");
+        return;
+    };
+    let neutral = ui.visuals().text_color();
+
+    ui.horizontal_wrapped(|ui| {
+        stat(
+            ui,
+            "目前距高點",
+            format!(
+                "{}（{}）",
+                format::percent(summary.current),
+                format::signed_amount(summary.current_amount)
+            ),
+            theme::change_color(summary.current, neutral),
+        );
+        stat(
+            ui,
+            "歷史高點",
+            format!(
+                "{}（{}）",
+                format::amount(summary.peak.total),
+                summary.peak.date
+            ),
+            neutral,
+        );
+        stat(
+            ui,
+            "最大回撤",
+            format!(
+                "{}（{}）",
+                format::percent(summary.max.drawdown),
+                summary.max.date
+            ),
+            theme::change_color(summary.max.drawdown, neutral),
+        );
+    });
+
+    // 和走勢圖用同一個期間。drawdown 和 daily 一一對應（同長度），所以用同一個起點
+    let start = d.daily.len() - trend::window(&d.daily, period).len();
+    let visible = d.drawdown.get(start..).unwrap_or_default();
+    let line = Line::new(
+        "回撤",
+        visible
+            .iter()
+            .map(|p| [chart::date_to_x(p.date), p.drawdown])
+            .collect::<PlotPoints>(),
+    )
+    // 回撤就是「跌」，用跌的顏色
+    .color(theme::DOWN)
+    .fill(0.0);
+
+    chart::plot("drawdown", 180.0)
+        .include_y(0.0)
+        .y_axis_formatter(|mark, _| format::percent(mark.value))
+        .label_formatter(|hover| chart::hover_label(hover, format::percent))
+        .show(ui, |plot_ui| plot_ui.line(line));
+}
+
+/// 回撤區的一個小數字：灰色標題＋有顏色的值。
+fn stat(ui: &mut egui::Ui, title: &str, value: String, color: egui::Color32) {
+    egui::Frame::group(ui.style())
+        .inner_margin(10.0)
+        .corner_radius(8.0)
+        .show(ui, |ui| {
+            ui.set_min_width(200.0);
+            ui.vertical(|ui| {
+                ui.weak(title);
+                ui.label(egui::RichText::new(value).size(18.0).color(color));
+            });
+        });
 }
 
 fn kpi_cards(ui: &mut egui::Ui, loaded: &Loaded) {
