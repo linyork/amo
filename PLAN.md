@@ -14,8 +14,8 @@
 |---|---|---|
 | GUI | `eframe` / `egui` | immediate mode |
 | 圖表 | `egui_plot` | 折線、長條、面積；圓環圖自己用 `Painter` 畫 |
-| HTTP | `reqwest`（blocking 或 async 皆可，見 §5） | |
-| Google 認證 | `yup-oauth2`（service account） | scope：`spreadsheets.readonly` |
+| HTTP | `reqwest`（blocking） | 不引入 async／tokio；讀取放在背景 thread（見 §6） |
+| Google 認證 | 自己簽 JWT（`jsonwebtoken`，RS256）換 access token | service account；scope：`spreadsheets.readonly`。不用 `yup-oauth2`（只有 async 版） |
 | JSON | `serde` / `serde_json` | |
 | 日期 | `chrono` | |
 | 錯誤處理 | `thiserror`（core/sheets）、`anyhow`（app） | |
