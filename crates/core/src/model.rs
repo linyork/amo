@@ -2,13 +2,17 @@
 //!
 //! 金額一律 `f64`（PLAN §1：唯讀＋顯示時四捨五入，不做會計運算）。
 //! 比率（收益率、占比、幅度）一律存「小數」：24.3% 存成 `0.243`。
+//!
+//! `Serialize`／`Deserialize` 是給 app 的本機快取用的。serde 只描述「資料長什麼樣」，
+//! 真正把 JSON 寫進檔案的是 app，所以 core 依然沒有 I/O。
 
 use std::collections::BTreeMap;
 
 use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
 
 /// 從「資產管理」試算表讀進來的全部資料。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Portfolio {
     /// 「圖表」分頁上方的標籤／數值對
     pub summary: Summary,
@@ -26,7 +30,7 @@ pub struct Portfolio {
 ///
 /// 會用到的標籤做成具名欄位：解析時缺了任何一個就是錯誤，
 /// 計算端拿到 `Summary` 時就不用再處理「找不到 總資產」的情況。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
     /// 總資產
     pub total_assets: f64,
@@ -47,7 +51,7 @@ pub struct Summary {
 }
 
 /// 配置表的一列。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Allocation {
     /// 類別：現金流、攻擊、避險、防禦、現金
     pub category: String,
@@ -60,7 +64,7 @@ pub struct Allocation {
 }
 
 /// 持倉的一列。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Holding {
     /// 代號，例如 `0056`、`00679B`。是字串不是數字：`0056` 開頭的 0 不能掉。
     pub code: String,
@@ -83,14 +87,14 @@ pub struct Holding {
 }
 
 /// 某一天的總資產。
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct AssetPoint {
     pub date: NaiveDate,
     pub total: f64,
 }
 
 /// 消費分頁的一筆紀錄。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Transaction {
     pub date: NaiveDate,
     /// 金額，永遠是正數；加或減由 `kind` 決定
@@ -103,7 +107,7 @@ pub struct Transaction {
 }
 
 /// 依 `分析類型` 決定的歸類（PLAN §3.3）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TxKind {
     /// `生活支出`、`未分類` → 生活支出（加）
     Living,

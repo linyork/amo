@@ -1,6 +1,13 @@
 // release 版在 Windows 上不要多開一個黑色 console 視窗
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// P3b 才會在 AmoApp 裡用到；`expect` 和 `allow` 不同：等真的用到、警告消失時，
+// 編譯器會反過來提醒「這個 expect 已經不需要了」，不會忘記拿掉。
+// `cfg_attr(not(test), …)`：跑測試時這些函式有被測試呼叫，不算 dead code，所以只在非測試編譯時 expect。
+#[cfg_attr(not(test), expect(dead_code, reason = "P3b 接上背景讀取後就會用到"))]
+mod cache;
+#[cfg_attr(not(test), expect(dead_code, reason = "P3b 接上背景讀取後就會用到"))]
+mod derived;
 mod fonts;
 mod tab;
 

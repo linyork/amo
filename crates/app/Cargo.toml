@@ -5,7 +5,14 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+amo-core = { version = "0.1.0", path = "../core" }
+amo-sheets = { version = "0.1.0", path = "../sheets" }
+anyhow = "1.0.105"
+chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
+directories = "6"
 eframe = "0.38"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
 
 [lints]
 workspace = true
