@@ -4,7 +4,9 @@
 //! `Cargo.toml` 裡沒有列 reqwest、egui 之類的依賴，所以就算想用也 import 不到；
 //! chrono 也關掉了 `clock` feature，所以連「讀系統時間」都做不到，`today` 只能由呼叫端傳進來。
 
+pub mod cashflow;
 pub mod model;
+pub mod month;
 pub mod trend;
 
 #[cfg(test)]
