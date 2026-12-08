@@ -39,11 +39,17 @@ pub enum FetchState {
     Loading(Receiver<FetchResult>),
     /// 抓失敗。畫面上的舊資料不受影響，只多顯示這段訊息。
     Failed(String),
+    /// 設定檔不存在或有誤，根本沒開始抓。app 看到這個狀態會打開設定畫面。
+    NeedsConfig(String),
 }
 
 impl FetchState {
     pub fn is_loading(&self) -> bool {
         matches!(self, FetchState::Loading(_))
+    }
+
+    pub fn needs_config(&self) -> bool {
+        matches!(self, FetchState::NeedsConfig(_))
     }
 
     /// 每一幀呼叫一次：正在抓的話，看看結果到了沒有。到了就回傳，狀態變回 `Idle`。
@@ -67,13 +73,13 @@ impl FetchState {
     }
 }
 
-/// 讀設定檔並開始在背景抓資料。設定檔有問題就直接回傳 `Failed`，不開 thread。
+/// 讀設定檔並開始在背景抓資料。設定檔有問題就直接回傳 `NeedsConfig`，不開 thread。
 pub fn start(ctx: &egui::Context, cache_path: Option<PathBuf>) -> FetchState {
     match Config::load_default() {
         Ok(config) => FetchState::Loading(spawn(ctx.clone(), move || {
             fetch_and_cache(&config, cache_path.as_deref())
         })),
-        Err(error) => FetchState::Failed(describe(&error)),
+        Err(error) => FetchState::NeedsConfig(describe(&error)),
     }
 }
 
@@ -116,7 +122,7 @@ fn fetch_and_cache(config: &Config, cache_path: Option<&Path>) -> FetchResult {
 pub fn describe(error: &SheetsError) -> String {
     match error {
         SheetsError::ConfigNotFound(_) => {
-            format!("{error}。請照 docs/service-account-setup.md 建立設定檔")
+            format!("{error}。請在設定畫面填寫，或照 docs/service-account-setup.md 建立")
         }
         _ => error.to_string(),
     }

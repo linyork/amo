@@ -52,6 +52,11 @@ pub fn load_key(path: &Path) -> Result<ServiceAccountKey, SheetsError> {
     parse_key(&text)
 }
 
+/// 只檢查金鑰檔能不能用（讀得到、是 service account 金鑰），不回傳內容。給設定畫面存檔前用。
+pub fn check_key_file(path: &Path) -> Result<(), SheetsError> {
+    load_key(path).map(|_key| ())
+}
+
 fn parse_key(text: &str) -> Result<ServiceAccountKey, SheetsError> {
     // serde_json 的錯誤訊息可能引用到檔案內容（例如 `invalid type: string "-----BEGIN…"`），
     // 所以不直接轉傳它，只回報行號與欄號。

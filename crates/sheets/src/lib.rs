@@ -15,6 +15,7 @@ mod parse;
 use amo_core::model::Portfolio;
 use serde::Deserialize;
 
+pub use crate::auth::check_key_file;
 use crate::cell::{Cell, Grid};
 pub use crate::client::fetch_portfolio;
 pub use crate::config::Config;

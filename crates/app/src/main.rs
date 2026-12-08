@@ -54,6 +54,9 @@ struct AmoApp {
     reserve_months: u32,
     /// 右上角的「隱藏金額」「展示模式」開關
     privacy: Privacy,
+    /// 設定畫面：`Some` = 開著（裡面是表單內容），`None` = 關著。
+    /// 「開著」和「表單內容」放在一起，就不會有「關著卻留著半填的表單」這種狀態。
+    settings: Option<views::settings::Form>,
     /// 畫面上的資料：可能來自快取，也可能是剛抓到的。`None` = 還沒有任何資料。
     data: Option<Loaded>,
     /// 抓最新資料的狀態，和 `data` 分開：有舊資料時也可以同時在抓。
@@ -81,6 +84,8 @@ impl AmoApp {
 
         // 2. 背景去抓最新的。路徑要 clone：一份搬進背景 thread，一份留著給「重新整理」用
         let fetch = fetch::start(&cc.egui_ctx, cache_path.clone());
+        // 3. 沒有設定檔（第一次使用）→ 直接打開設定畫面
+        let settings = fetch.needs_config().then(views::settings::Form::load);
 
         AmoApp {
             tab: Tab::default(),
@@ -89,6 +94,7 @@ impl AmoApp {
             cashflow: views::cashflow::State::default(),
             reserve_months: DEFAULT_RESERVE_MONTHS,
             privacy: Privacy::default(),
+            settings,
             data,
             fetch,
             cache_path,
@@ -99,6 +105,16 @@ impl AmoApp {
     fn refresh(&mut self, ctx: &egui::Context) {
         if !self.fetch.is_loading() {
             self.fetch = fetch::start(ctx, self.cache_path.clone());
+        }
+    }
+
+    /// 設定畫面按了「儲存」：用新設定重新抓。
+    /// 如果舊的請求還在路上，直接換掉 FetchState：舊的 Receiver 被丟掉，
+    /// 背景 thread 之後 send 會失敗，結果自然被忽略（fetch.rs 的 `let _ = tx.send`）。
+    fn refetch(&mut self, ctx: &egui::Context) {
+        self.fetch = fetch::start(ctx, self.cache_path.clone());
+        if self.fetch.needs_config() {
+            self.settings = Some(views::settings::Form::load());
         }
     }
 }
@@ -161,6 +177,23 @@ impl eframe::App for AmoApp {
             });
         }
 
+        // 設定畫面開著時，佔用整個中間區域
+        if let Some(form) = &mut self.settings {
+            let outcome = egui::CentralPanel::default()
+                .show(ui, |ui| views::settings::show(ui, form))
+                .inner;
+            // form 的借用到上一行就結束了，這裡才能改 self.settings
+            match outcome {
+                Some(views::settings::Outcome::Saved) => {
+                    self.settings = None;
+                    self.refetch(ui.ctx());
+                }
+                Some(views::settings::Outcome::Cancelled) => self.settings = None,
+                None => {}
+            }
+            return;
+        }
+
         egui::CentralPanel::default().show(ui, |ui| match &self.data {
             None if self.fetch.is_loading() => {
                 ui.horizontal(|ui| {
@@ -199,6 +232,9 @@ impl AmoApp {
         ui.toggle_value(&mut self.privacy.demo, "展示模式")
             .on_hover_text("投資相關金額 ×0.1；收支頁維持真實金額");
         ui.toggle_value(&mut self.privacy.hide_amounts, "隱藏金額");
+        if ui.button("設定").clicked() && self.settings.is_none() {
+            self.settings = Some(views::settings::Form::load());
+        }
         ui.separator();
         let loading = self.fetch.is_loading();
         if ui
@@ -226,7 +262,7 @@ impl AmoApp {
 
     fn failure(&self) -> Option<&str> {
         match &self.fetch {
-            FetchState::Failed(message) => Some(message),
+            FetchState::Failed(message) | FetchState::NeedsConfig(message) => Some(message),
             _ => None,
         }
     }
