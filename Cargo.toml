@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace.lints.clippy]
+# 對應 CLAUDE.md：不要到處 unwrap()；真的需要時用 expect("原因") 說明
+unwrap_used = "warn"

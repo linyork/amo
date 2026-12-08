@@ -1,0 +1,11 @@
+# Rust 建置產物
+/target
+
+# 設定與金鑰（金鑰本來就該放 repo 外，這裡多擋一層）
+config.toml
+*-key.json
+service-account*.json
+*.key.json
+
+# 本機快取
+*.cache.json
