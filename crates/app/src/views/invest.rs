@@ -1,30 +1,30 @@
-//! 投資頁（PLAN §4）：配置（當前 vs 期望）、再平衡試算、持倉明細（P5b）。
+//! 投資頁（PLAN §4）：配置（當前 vs 期望）、再平衡試算、持倉明細。
 
 use amo_core::allocation::{AllocationGap, CASH_CATEGORY, allocation_gaps, rebalance};
-use eframe::egui::{self, Align, Layout, Rect, Sense, Stroke, Vec2};
+use eframe::egui::{self, Rect, Sense, Stroke, Vec2};
 
 use crate::derived::Loaded;
-use crate::views::reserve;
+use crate::views::widgets::number_cell;
+use crate::views::{holdings, reserve};
 use crate::{format, theme};
 
 /// 配置條的寬度與高度（像素）
 const BAR_SIZE: Vec2 = Vec2::new(320.0, 14.0);
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32) {
+/// 投資頁自己的 UI 狀態（切換分頁再回來時要保留）。
+#[derive(Debug, Default)]
+pub struct State {
+    /// 持倉表的排序
+    pub sort: holdings::Sort,
+}
+
+pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, reserve_months: &mut u32) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         allocations(ui, loaded);
         ui.add_space(20.0);
         rebalance_table(ui, loaded, reserve_months);
         ui.add_space(20.0);
-        let codes: Vec<&str> = loaded
-            .data
-            .portfolio
-            .holdings
-            .iter()
-            .map(|h| h.code.as_str())
-            .collect();
-        ui.heading("持倉明細（P5b）");
-        ui.weak(format!("{} 檔：{}", codes.len(), codes.join("、")));
+        holdings::show(ui, &loaded.data.portfolio.holdings, &mut state.sort);
     });
 }
 
@@ -163,13 +163,6 @@ fn rebalance_table(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32)
             }
         });
     ui.weak("調整：正數＝買進／補足，負數＝賣出／減碼");
-}
-
-/// 數字靠右對齊的格子。
-fn number_cell(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) {
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.label(text);
-    });
 }
 
 #[cfg(test)]
