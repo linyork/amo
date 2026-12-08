@@ -10,7 +10,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use eframe::egui::{self, Color32, Mesh, Pos2, Sense, Shape, Vec2};
 
 use crate::derived::Loaded;
-use crate::format;
+use crate::format::{self, Money};
 use crate::views::widgets::number_cell;
 
 /// 圓環圖最多幾塊：前 7 大＋「其他」
@@ -199,7 +199,7 @@ fn ring_segment(mesh: &mut Mesh, center: Pos2, (from, to): (f32, f32), outer: f3
 
 // ── 畫面 ───────────────────────────────────────────────────
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
+pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
     // 先決定要不要返回／下鑽，最後才改 state：畫面這一幀借用 state 時不能同時改它
     let mut action: Option<Action> = None;
 
@@ -224,11 +224,11 @@ pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
         ui.weak("沒有資料");
     } else {
         ui.horizontal_top(|ui| {
-            if let Some(clicked) = donut(ui, stats, drilled) {
+            if let Some(clicked) = donut(ui, stats, drilled, money) {
                 action = Some(Action::Drill(clicked));
             }
             ui.add_space(24.0);
-            if let Some(clicked) = table(ui, stats, drilled) {
+            if let Some(clicked) = table(ui, stats, drilled, money) {
                 action = Some(Action::Drill(clicked));
             }
         });
@@ -247,7 +247,7 @@ enum Action {
 }
 
 /// 畫圓環圖；點了某一塊（而且可以下鑽）就回傳它的名稱。
-fn donut(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool) -> Option<String> {
+fn donut(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool, money: Money) -> Option<String> {
     let size = Vec2::splat((OUTER + HOVER_GROW) * 2.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let center = rect.center();
@@ -279,7 +279,7 @@ fn donut(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool) -> Option<Str
         response.on_hover_text(format!(
             "{}\n{}（{}）",
             display_name(slice.name),
-            format::amount(slice.value),
+            money.amount(slice.value),
             format::percent(slice.value / total)
         ));
     }
@@ -287,7 +287,7 @@ fn donut(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool) -> Option<Str
 }
 
 /// 分類表。第一層的分類名稱可以點；點了回傳名稱。
-fn table(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool) -> Option<String> {
+fn table(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool, money: Money) -> Option<String> {
     let mut clicked = None;
     // 表格上色要和圓環圖一致：同一個分類用同一個顏色
     let colored: Vec<&str> = slices(stats).iter().map(|s| s.name).collect();
@@ -319,7 +319,7 @@ fn table(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool) -> Option<Str
                     clicked = Some(stat.name.clone());
                 }
                 number_cell(ui, format::percent(stat.share));
-                number_cell(ui, format::amount(stat.monthly_avg));
+                number_cell(ui, money.amount(stat.monthly_avg));
                 // 支出變化不是漲跌，不用紅綠
                 number_cell(
                     ui,

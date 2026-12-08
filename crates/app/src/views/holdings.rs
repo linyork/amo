@@ -6,8 +6,9 @@ use amo_core::allocation::{HoldingRow, holding_rows};
 use amo_core::model::Holding;
 use eframe::egui::{self, Rect, Sense, Vec2};
 
+use crate::format::{self, Money};
+use crate::theme;
 use crate::views::widgets::number_cell;
-use crate::{format, theme};
 
 /// 市值欄小橫條的大小
 const VALUE_BAR_SIZE: Vec2 = Vec2::new(60.0, 8.0);
@@ -137,7 +138,7 @@ pub fn sort_rows(rows: &mut [HoldingRow<'_>], sort: Sort) {
 
 // ── 畫面 ───────────────────────────────────────────────────
 
-pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort) {
+pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort, money: Money) {
     ui.heading("持倉明細");
     // 借用 holdings 算出占股票比；7 檔，每一幀重排也不到一微秒
     let mut rows = holding_rows(holdings);
@@ -174,13 +175,14 @@ pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort) {
                 let h = row.holding;
                 ui.label(h.code.as_str());
                 ui.label(h.name.as_str());
-                number_cell(ui, format::amount(h.shares));
+                // 股數也跟著縮放／隱藏：不然「股數 × 市價」就能算回真實市值
+                number_cell(ui, money.amount(h.shares));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format::amount(h.total_cost))
+                    ui.label(money.amount(h.total_cost))
                         .on_hover_text(format!("單位成本 {:.2}", h.unit_cost));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(format::amount(h.value));
+                    ui.label(money.amount(h.value));
                     value_bar(ui, h.value, max_value);
                 });
                 number_cell(ui, format::percent(row.weight));

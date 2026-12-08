@@ -7,9 +7,10 @@ use eframe::egui;
 use egui_plot::{Line, PlotPoints};
 
 use crate::derived::Loaded;
+use crate::format::{self, Money};
+use crate::theme;
 use crate::views::chart;
 use crate::views::widgets::kpi_card;
-use crate::{format, theme};
 
 /// 實體資產卡片要附「避險」的占配置比
 const HEDGE_CATEGORY: &str = "避險";
@@ -21,19 +22,19 @@ pub struct State {
     pub period: Period,
 }
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
+pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
     egui::ScrollArea::vertical().show(ui, |ui| {
-        kpi_cards(ui, loaded);
+        kpi_cards(ui, loaded, money);
         ui.add_space(20.0);
-        asset_trend(ui, loaded, state);
+        asset_trend(ui, loaded, state, money);
         ui.add_space(20.0);
-        drawdown(ui, loaded, state.period);
+        drawdown(ui, loaded, state.period, money);
     });
 }
 
 // ── 總資產走勢 ─────────────────────────────────────────────
 
-fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
+fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
     let daily = &loaded.derived.daily;
     let neutral = ui.visuals().text_color();
 
@@ -45,7 +46,7 @@ fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
         }
         if let Some(change) = period_change(daily, state.period) {
             ui.add_space(12.0);
-            let mut text = format::signed_amount(change.amount);
+            let mut text = money.signed_amount(change.amount);
             if let Some(rate) = change.rate {
                 text.push_str(&format!("（{}）", format::signed_percent(rate)));
             }
@@ -74,14 +75,15 @@ fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State) {
     .fill(floor as f32);
 
     chart::plot("asset_trend", 260.0)
-        .y_axis_formatter(|mark, _| format::wan(mark.value))
-        .label_formatter(|hover| chart::hover_label(hover, format::amount))
+        .y_axis_formatter(|mark, _| money.wan(mark.value))
+        // money.amount 是方法，不是單純的函式，要包一層閉包把 money 一起帶進去
+        .label_formatter(|hover| chart::hover_label(hover, |v| money.amount(v)))
         .show(ui, |plot_ui| plot_ui.line(line));
 }
 
 // ── 回撤 ───────────────────────────────────────────────────
 
-fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period) {
+fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period, money: Money) {
     let d = &loaded.derived;
     ui.heading("回撤");
     let Some(summary) = &d.drawdown_summary else {
@@ -97,7 +99,7 @@ fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period) {
             format!(
                 "{}（{}）",
                 format::percent(summary.current),
-                format::signed_amount(summary.current_amount)
+                money.signed_amount(summary.current_amount)
             ),
             theme::change_color(summary.current, neutral),
         );
@@ -106,7 +108,7 @@ fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period) {
             "歷史高點",
             format!(
                 "{}（{}）",
-                format::amount(summary.peak.total),
+                money.amount(summary.peak.total),
                 summary.peak.date
             ),
             neutral,
@@ -158,34 +160,28 @@ fn stat(ui: &mut egui::Ui, title: &str, value: String, color: egui::Color32) {
         });
 }
 
-fn kpi_cards(ui: &mut egui::Ui, loaded: &Loaded) {
+fn kpi_cards(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
     let p = &loaded.data.portfolio;
     let s = &p.summary;
     let neutral = ui.visuals().text_color();
     let month = period_change(&loaded.derived.daily, Period::OneMonth);
 
     ui.horizontal_wrapped(|ui| {
-        kpi_card(
-            ui,
-            "總資產",
-            &format::amount(s.total_assets),
-            true,
-            |ui| {
-                if let Some(change) = month {
-                    let color = theme::change_color(change.amount, neutral);
-                    let mut text = format!("近 1 月 {}", format::signed_amount(change.amount));
-                    if let Some(rate) = change.rate {
-                        text.push_str(&format!("（{}）", format::signed_percent(rate)));
-                    }
-                    ui.colored_label(color, text);
+        kpi_card(ui, "總資產", &money.amount(s.total_assets), true, |ui| {
+            if let Some(change) = month {
+                let color = theme::change_color(change.amount, neutral);
+                let mut text = format!("近 1 月 {}", money.signed_amount(change.amount));
+                if let Some(rate) = change.rate {
+                    text.push_str(&format!("（{}）", format::signed_percent(rate)));
                 }
-            },
-        );
+                ui.colored_label(color, text);
+            }
+        });
 
         kpi_card(
             ui,
             "股票市值",
-            &format::amount(s.stock_value),
+            &money.amount(s.stock_value),
             false,
             |ui| {
                 let color = theme::change_color(s.total_gain, neutral);
@@ -193,26 +189,26 @@ fn kpi_cards(ui: &mut egui::Ui, loaded: &Loaded) {
                     color,
                     format!(
                         "未實現損益 {}（{}）",
-                        format::signed_amount(s.total_gain),
+                        money.signed_amount(s.total_gain),
                         format::signed_percent(s.gain_rate)
                     ),
                 );
             },
         );
 
-        kpi_card(ui, "現金", &format::amount(s.cash_total), false, |ui| {
+        kpi_card(ui, "現金", &money.amount(s.cash_total), false, |ui| {
             if let Some(ratio) = allocation_ratio(p, CASH_CATEGORY) {
                 ui.weak(format!("占配置 {}", format::percent(ratio)));
             }
         });
 
         // 沒有附註的卡片：傳一個什麼都不做的閉包
-        kpi_card(ui, "應收款", &format::amount(s.receivables), false, |_| {});
+        kpi_card(ui, "應收款", &money.amount(s.receivables), false, |_| {});
 
         kpi_card(
             ui,
             "實體資產",
-            &format::amount(s.physical_assets),
+            &money.amount(s.physical_assets),
             false,
             |ui| {
                 if let Some(ratio) = allocation_ratio(p, HEDGE_CATEGORY) {

@@ -18,8 +18,8 @@ pub fn plot(id: &str, height: f32) -> Plot<'static> {
 
 /// 滑鼠靠近資料點時的提示：日期（星期）＋數值。數值怎麼格式化由呼叫端決定。
 ///
-/// `value: impl Fn(f64) -> String`：可以直接傳 `format::amount` 這種**函式**進來，
-/// 在 Rust 裡函式本身也是值，和閉包一樣滿足 `Fn` trait。
+/// `value: impl Fn(f64) -> String`：函式或閉包都可以，例如 `format::percent`（函式本身也是值）
+/// 或 `|v| money.amount(v)`（帶著 money 的閉包）。
 pub fn hover_label(hover: &HoverPosition<'_>, value: impl Fn(f64) -> String) -> Option<String> {
     let HoverPosition::NearDataPoint { position, .. } = hover else {
         return None;
@@ -67,6 +67,7 @@ pub fn date_with_weekday(date: NaiveDate) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::format::Money;
     use egui_plot::PlotPoint;
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -108,9 +109,9 @@ mod tests {
             position: PlotPoint::new(date_to_x(date(2026, 12, 7)), 7_327_399.0),
             index: 0,
         };
-        // 直接把 format::amount 這個函式當參數傳進去
+        // 金額用閉包，帶著 Money 進去
         assert_eq!(
-            hover_label(&hover, crate::format::amount),
+            hover_label(&hover, |v| Money::PLAIN.amount(v)),
             Some("2026-12-07（一）\n7,327,399".to_owned())
         );
     }
@@ -120,7 +121,7 @@ mod tests {
         let hover = HoverPosition::Elsewhere {
             position: PlotPoint::new(0.0, 0.0),
         };
-        assert_eq!(hover_label(&hover, crate::format::amount), None);
+        assert_eq!(hover_label(&hover, crate::format::percent), None);
     }
 
     #[test]

@@ -18,6 +18,7 @@ use eframe::egui;
 
 use crate::derived::Loaded;
 use crate::fetch::FetchState;
+use crate::format::Privacy;
 use crate::tab::Tab;
 
 fn main() -> eframe::Result {
@@ -51,6 +52,8 @@ struct AmoApp {
     cashflow: views::cashflow::State,
     /// 準備金月數：投資頁（再平衡）和收支頁共用同一個值
     reserve_months: u32,
+    /// 右上角的「隱藏金額」「展示模式」開關
+    privacy: Privacy,
     /// 畫面上的資料：可能來自快取，也可能是剛抓到的。`None` = 還沒有任何資料。
     data: Option<Loaded>,
     /// 抓最新資料的狀態，和 `data` 分開：有舊資料時也可以同時在抓。
@@ -85,6 +88,7 @@ impl AmoApp {
             invest: views::invest::State::default(),
             cashflow: views::cashflow::State::default(),
             reserve_months: DEFAULT_RESERVE_MONTHS,
+            privacy: Privacy::default(),
             data,
             fetch,
             cache_path,
@@ -135,8 +139,12 @@ impl eframe::App for AmoApp {
             });
         });
 
+        // 每一幀依開關決定金額怎麼顯示；Privacy 和 Money 都是 Copy，直接傳值
+        let privacy = self.privacy;
+        let investment = privacy.investment();
+
         if let Some(loaded) = &self.data {
-            egui::Panel::top("headline").show(ui, |ui| views::header::show(ui, loaded));
+            egui::Panel::top("headline").show(ui, |ui| views::header::show(ui, loaded, investment));
         }
 
         let warn = ui.visuals().warn_fg_color;
@@ -164,21 +172,34 @@ impl eframe::App for AmoApp {
                 ui.label("還沒有資料。");
             }
             Some(loaded) => match self.tab {
-                Tab::Overview => views::overview::show(ui, loaded, &mut self.overview),
-                Tab::Invest => {
-                    views::invest::show(ui, loaded, &mut self.invest, &mut self.reserve_months)
-                }
-                Tab::Cashflow => {
-                    views::cashflow::show(ui, loaded, &mut self.cashflow, &mut self.reserve_months)
-                }
+                Tab::Overview => views::overview::show(ui, loaded, &mut self.overview, investment),
+                Tab::Invest => views::invest::show(
+                    ui,
+                    loaded,
+                    &mut self.invest,
+                    &mut self.reserve_months,
+                    investment,
+                ),
+                Tab::Cashflow => views::cashflow::show(
+                    ui,
+                    loaded,
+                    &mut self.cashflow,
+                    &mut self.reserve_months,
+                    privacy,
+                ),
             },
         });
     }
 }
 
 impl AmoApp {
-    /// 右上角：資料時間、讀取中、重新整理（right_to_left 排版，所以先加的在最右邊）。
+    /// 右上角：隱私開關、資料時間、讀取中、重新整理（right_to_left 排版，所以先加的在最右邊）。
     fn status_bar(&mut self, ui: &mut egui::Ui) {
+        // toggle_value：按一下切換 bool，開著的時候按鈕呈「按下」狀態
+        ui.toggle_value(&mut self.privacy.demo, "展示模式")
+            .on_hover_text("投資相關金額 ×0.1；收支頁維持真實金額");
+        ui.toggle_value(&mut self.privacy.hide_amounts, "隱藏金額");
+        ui.separator();
         let loading = self.fetch.is_loading();
         if ui
             .add_enabled(!loading, egui::Button::new("重新整理"))

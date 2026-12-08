@@ -6,7 +6,8 @@ use amo_core::trend::{Period, period_change};
 use eframe::egui;
 
 use crate::derived::Loaded;
-use crate::{format, theme};
+use crate::format::{self, Money};
+use crate::theme;
 
 /// 摘要要用的數字。和畫面分開，才能不靠 egui 寫測試。
 #[derive(Debug)]
@@ -30,13 +31,13 @@ pub fn headline(loaded: &Loaded) -> Headline<'_> {
     }
 }
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded) {
+pub fn show(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
     let h = headline(loaded);
     let neutral = ui.visuals().text_color();
     ui.horizontal_wrapped(|ui| {
         // 字和字之間不要 egui 預設的間距，看起來才像一句話
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.label(format!("總資產 {}", format::amount(h.total_assets)));
+        ui.label(format!("總資產 {}", money.amount(h.total_assets)));
         if let Some(rate) = h.month_change {
             ui.label("，近 1 月 ");
             ui.colored_label(

@@ -7,9 +7,10 @@ use eframe::egui::{self, Color32, Stroke};
 use egui_plot::{Bar, BarChart, HLine, LineStyle, Plot};
 
 use crate::derived::Loaded;
+use crate::format::{self, Money, Privacy};
+use crate::theme;
 use crate::views::widgets::kpi_card;
 use crate::views::{categories, reserve};
-use crate::{format, theme};
 
 /// 長條圖顯示最近幾個月
 const CHART_MONTHS: usize = 24;
@@ -21,21 +22,31 @@ pub struct State {
     pub categories: categories::State,
 }
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, reserve_months: &mut u32) {
+/// 收支頁同時用到兩種金額，所以收的是 `Privacy`，不是單一個 `Money`：
+/// - 生活支出、準備金：`privacy.real()`，展示模式也維持真實金額
+/// - 現金合計、可動用現金：`privacy.investment()`，展示模式時 ×0.1
+pub fn show(
+    ui: &mut egui::Ui,
+    loaded: &Loaded,
+    state: &mut State,
+    reserve_months: &mut u32,
+    privacy: Privacy,
+) {
     egui::ScrollArea::vertical().show(ui, |ui| {
-        summary_cards(ui, loaded);
+        summary_cards(ui, loaded, privacy);
         ui.add_space(20.0);
-        monthly_chart(ui, loaded);
+        monthly_chart(ui, loaded, privacy.real());
         ui.add_space(20.0);
-        reserve_section(ui, loaded, reserve_months);
+        reserve_section(ui, loaded, reserve_months, privacy);
         ui.add_space(20.0);
-        categories::show(ui, loaded, &mut state.categories);
+        categories::show(ui, loaded, &mut state.categories, privacy.real());
     });
 }
 
 // ── 生活開銷摘要 ───────────────────────────────────────────
 
-fn summary_cards(ui: &mut egui::Ui, loaded: &Loaded) {
+fn summary_cards(ui: &mut egui::Ui, loaded: &Loaded, privacy: Privacy) {
+    let (real, cash) = (privacy.real(), privacy.investment());
     let d = &loaded.derived;
     let s = &d.spending;
     let dash = || "—".to_owned();
@@ -44,17 +55,17 @@ fn summary_cards(ui: &mut egui::Ui, loaded: &Loaded) {
         kpi_card(
             ui,
             "近 12 月平均",
-            &s.avg_12.map_or_else(dash, format::amount),
+            &s.avg_12.map_or_else(dash, |v| real.amount(v)),
             true,
             |ui| {
-                ui.weak(format!("一次性支出合計 {}", format::amount(s.one_off_12)));
+                ui.weak(format!("一次性支出合計 {}", real.amount(s.one_off_12)));
             },
         );
 
         kpi_card(
             ui,
             "近 3 月平均",
-            &s.avg_3.map_or_else(dash, format::amount),
+            &s.avg_3.map_or_else(dash, |v| real.amount(v)),
             false,
             |ui| {
                 if let Some(change) = s.change_3_vs_12 {
@@ -72,7 +83,7 @@ fn summary_cards(ui: &mut egui::Ui, loaded: &Loaded) {
         kpi_card(
             ui,
             "本月到目前",
-            &format::amount(s.month_to_date),
+            &real.amount(s.month_to_date),
             false,
             |ui| {
                 if let Some(date) = d.latest_expense {
@@ -89,7 +100,8 @@ fn summary_cards(ui: &mut egui::Ui, loaded: &Loaded) {
             |ui| {
                 ui.weak(format!(
                     "現金 {}",
-                    format::amount(loaded.data.portfolio.summary.cash_total)
+                    // 現金是投資相關的金額，展示模式時跟著縮小
+                    cash.amount(loaded.data.portfolio.summary.cash_total)
                 ));
             },
         );
@@ -156,18 +168,23 @@ fn bar(x: usize, value: f64, color: Color32, partial: bool, name: String) -> Bar
 
 /// 滑鼠移到長條上的提示：Bar 的 name 已經寫好「2026-11 生活支出」，這裡只補金額。
 ///
-/// `element_formatter` 要的是 `Box<dyn Fn(&Bar, &BarChart) -> String>`。沒標生命週期的
-/// `Box<dyn …>` 預設是 `'static`；一般函式不借用任何東西，天生符合，直接 `Box::new(bar_label)`。
-fn bar_label(bar: &Bar, _chart: &BarChart) -> String {
-    format!(
-        "{}
+/// `element_formatter` 要的是 `Box<dyn Fn(&Bar, &BarChart) -> String>`，沒標生命週期 = `'static`。
+/// P6a 時這裡是一般函式 `bar_label`；現在要帶著 `money`，就得是閉包，而且要 `move`：
+/// `money` 是 `Copy`，move 進去的是一份複製品，閉包不借用任何區域變數，所以符合 `'static`。
+type BarFormatter = Box<dyn Fn(&Bar, &BarChart) -> String>;
+
+fn bar_label(money: Money) -> BarFormatter {
+    Box::new(move |bar, _| {
+        format!(
+            "{}
 {}",
-        bar.name,
-        format::amount(bar.value)
-    )
+            bar.name,
+            money.amount(bar.value)
+        )
+    })
 }
 
-fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded) {
+fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
     let d = &loaded.derived;
     ui.heading("每月支出");
     let bars = month_bars(&d.months, d.today);
@@ -190,7 +207,7 @@ fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded) {
     )
     .color(theme::LIVING)
     .width(0.7)
-    .element_formatter(Box::new(bar_label));
+    .element_formatter(bar_label(money));
 
     let one_off = BarChart::new(
         "一次性支出",
@@ -209,7 +226,7 @@ fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded) {
     )
     .color(theme::ONE_OFF)
     .width(0.7)
-    .element_formatter(Box::new(bar_label))
+    .element_formatter(bar_label(money))
     // 疊在生活支出上面：stack_on 只「借」living 一下讀它每根的高度，借完就還，
     // 所以下面還能把 living 整個交給 plot_ui
     .stack_on(&[&living]);
@@ -228,7 +245,7 @@ fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded) {
         .allow_boxed_zoom(false)
         .legend(egui_plot::Legend::default())
         .x_axis_formatter(|mark, _| month_tick(mark.value, &months))
-        .y_axis_formatter(|mark, _| format::wan(mark.value))
+        .y_axis_formatter(|mark, _| money.wan(mark.value))
         // 長條自己有提示，不要再顯示游標座標
         .label_formatter(|_| None)
         .show(ui, |plot_ui| {
@@ -243,11 +260,12 @@ fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded) {
 
 // ── 準備金 ─────────────────────────────────────────────────
 
-fn reserve_section(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32) {
+fn reserve_section(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32, privacy: Privacy) {
     ui.heading("準備金");
     reserve::picker(ui, reserve_months);
     let r = reserve::compute(loaded, *reserve_months);
     let warn = ui.visuals().warn_fg_color;
+    let (real, cash) = (privacy.real(), privacy.investment());
 
     egui::Grid::new("reserve")
         .num_columns(2)
@@ -256,17 +274,23 @@ fn reserve_section(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32)
             ui.label("準備金");
             ui.label(format!(
                 "{}（{} 個月 × 近 12 月平均）",
-                format::amount(r.amount),
+                real.amount(r.amount),
                 r.months
             ));
             ui.end_row();
 
             ui.label("可動用現金");
-            let text = format!(
-                "{}（現金 {} − 準備金）",
-                format::amount(r.available_cash),
-                format::amount(loaded.data.portfolio.summary.cash_total)
-            );
+            // 展示模式（你選的 B）：可動用現金 = (現金 − 準備金) × 0.1，整個結果一起縮小。
+            // 這時「縮小後的現金 − 真實的準備金」不等於畫面上的可動用現金，所以不列算式的數字
+            let text = if privacy.demo {
+                format!("{}（(現金 − 準備金) × 0.1）", cash.amount(r.available_cash))
+            } else {
+                format!(
+                    "{}（現金 {} − 準備金）",
+                    cash.amount(r.available_cash),
+                    cash.amount(loaded.data.portfolio.summary.cash_total)
+                )
+            };
             if r.available_cash < 0.0 {
                 ui.colored_label(warn, format!("{text}　現金不足以支應準備金"));
             } else {

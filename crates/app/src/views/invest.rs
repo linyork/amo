@@ -4,9 +4,10 @@ use amo_core::allocation::{AllocationGap, CASH_CATEGORY, allocation_gaps, rebala
 use eframe::egui::{self, Rect, Sense, Stroke, Vec2};
 
 use crate::derived::Loaded;
+use crate::format::{self, Money};
+use crate::theme;
 use crate::views::widgets::number_cell;
 use crate::views::{holdings, reserve};
-use crate::{format, theme};
 
 /// 配置條的寬度與高度（像素）
 const BAR_SIZE: Vec2 = Vec2::new(320.0, 14.0);
@@ -18,13 +19,19 @@ pub struct State {
     pub sort: holdings::Sort,
 }
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, reserve_months: &mut u32) {
+pub fn show(
+    ui: &mut egui::Ui,
+    loaded: &Loaded,
+    state: &mut State,
+    reserve_months: &mut u32,
+    money: Money,
+) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         allocations(ui, loaded);
         ui.add_space(20.0);
-        rebalance_table(ui, loaded, reserve_months);
+        rebalance_table(ui, loaded, reserve_months, money);
         ui.add_space(20.0);
-        holdings::show(ui, &loaded.data.portfolio.holdings, &mut state.sort);
+        holdings::show(ui, &loaded.data.portfolio.holdings, &mut state.sort, money);
     });
 }
 
@@ -115,7 +122,9 @@ fn allocation_bar(ui: &mut egui::Ui, gap: &AllocationGap<'_>, scale: f64) {
 
 // ── 再平衡試算 ─────────────────────────────────────────────
 
-fn rebalance_table(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32) {
+/// 投資頁的準備金也用投資的 money 顯示（展示模式時一起 ×0.1），
+/// 這樣「各類價值 − 準備金 = 可配置總額」在畫面上加減起來還是對的。
+fn rebalance_table(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32, money: Money) {
     ui.heading("再平衡試算");
     reserve::picker(ui, reserve_months);
 
@@ -125,8 +134,8 @@ fn rebalance_table(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32)
     ui.horizontal(|ui| {
         ui.label(format!(
             "準備金 {}　可配置總額 {}",
-            format::amount(reserve.amount),
-            format::amount(total)
+            money.amount(reserve.amount),
+            money.amount(total)
         ));
         if loaded.derived.spending.avg_12.is_none() {
             ui.weak("（近 12 月平均算不出來，準備金視為 0）");
@@ -152,12 +161,12 @@ fn rebalance_table(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32)
                 } else {
                     ui.label(row.category);
                 }
-                number_cell(ui, format::amount(row.current));
-                number_cell(ui, format::amount(row.target));
+                number_cell(ui, money.amount(row.current));
+                number_cell(ui, money.amount(row.target));
                 // 調整是「買進／賣出」，不是漲跌，不用紅綠
                 number_cell(
                     ui,
-                    egui::RichText::new(format::signed_amount(row.adjustment)).color(neutral),
+                    egui::RichText::new(money.signed_amount(row.adjustment)).color(neutral),
                 );
                 ui.end_row();
             }
