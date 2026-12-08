@@ -165,7 +165,7 @@ impl eframe::App for AmoApp {
                 Tab::Invest => {
                     views::invest::show(ui, loaded, &mut self.invest, &mut self.reserve_months)
                 }
-                Tab::Cashflow => views::cashflow::show(ui, loaded),
+                Tab::Cashflow => views::cashflow::show(ui, loaded, &mut self.reserve_months),
             },
         });
     }

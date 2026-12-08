@@ -11,6 +11,11 @@ pub const DOWN: Color32 = Color32::from_rgb(56, 172, 96);
 /// 總資產走勢線：不代表漲跌，用藍色
 pub const TREND: Color32 = Color32::from_rgb(78, 140, 230);
 
+/// 生活支出（分類色，不是漲跌）
+pub const LIVING: Color32 = TREND;
+/// 一次性支出（分類色，避開紅綠，也避開警示用的橘黃）
+pub const ONE_OFF: Color32 = Color32::from_rgb(160, 120, 220);
+
 /// 依正負決定顏色：正紅、負綠、0 用 `neutral`（通常是一般文字色）。
 pub fn change_color(value: f64, neutral: Color32) -> Color32 {
     if value > 0.0 {

@@ -8,6 +8,7 @@ use egui_plot::{Line, PlotPoints};
 
 use crate::derived::Loaded;
 use crate::views::chart;
+use crate::views::widgets::kpi_card;
 use crate::{format, theme};
 
 /// 實體資產卡片要附「避險」的占配置比
@@ -220,32 +221,6 @@ fn kpi_cards(ui: &mut egui::Ui, loaded: &Loaded) {
             },
         );
     });
-}
-
-/// 一張 KPI 卡片：標題、大數字，下面一行附註由呼叫端用閉包決定怎麼畫。
-///
-/// `impl FnOnce(&mut egui::Ui)`：「任何吃一個 `&mut Ui`、只會被呼叫一次的東西」。
-/// 和 P3 的 `spawn` 不同，這裡不跨 thread，所以不需要 `Send + 'static`，
-/// 閉包可以直接借用外面的 `s`、`p`、`neutral`。
-fn kpi_card(
-    ui: &mut egui::Ui,
-    title: &str,
-    value: &str,
-    primary: bool,
-    extra: impl FnOnce(&mut egui::Ui),
-) {
-    egui::Frame::group(ui.style())
-        .inner_margin(12.0)
-        .corner_radius(8.0)
-        .show(ui, |ui| {
-            ui.set_min_width(if primary { 240.0 } else { 170.0 });
-            ui.vertical(|ui| {
-                ui.weak(title);
-                let size = if primary { 30.0 } else { 22.0 };
-                ui.label(egui::RichText::new(value).size(size).strong());
-                extra(ui);
-            });
-        });
 }
 
 /// 某個配置類別的當前占比；試算表裡沒有這個類別時是 `None`。
