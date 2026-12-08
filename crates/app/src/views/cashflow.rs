@@ -1,4 +1,4 @@
-//! 收支頁（PLAN §4）：生活開銷摘要、每月堆疊長條圖、準備金、支出分類（P6b）。
+//! 收支頁（PLAN §4）：生活開銷摘要、每月堆疊長條圖、準備金、支出分類。
 
 use amo_core::cashflow::{MonthTotals, recent_months};
 use amo_core::month::YearMonth;
@@ -7,14 +7,21 @@ use eframe::egui::{self, Color32, Stroke};
 use egui_plot::{Bar, BarChart, HLine, LineStyle, Plot};
 
 use crate::derived::Loaded;
-use crate::views::reserve;
 use crate::views::widgets::kpi_card;
+use crate::views::{categories, reserve};
 use crate::{format, theme};
 
 /// 長條圖顯示最近幾個月
 const CHART_MONTHS: usize = 24;
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32) {
+/// 收支頁自己的 UI 狀態（切換分頁再回來時要保留）。
+#[derive(Debug, Default)]
+pub struct State {
+    /// 支出分類的下鑽狀態與子分類快取
+    pub categories: categories::State,
+}
+
+pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, reserve_months: &mut u32) {
     egui::ScrollArea::vertical().show(ui, |ui| {
         summary_cards(ui, loaded);
         ui.add_space(20.0);
@@ -22,14 +29,7 @@ pub fn show(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32) {
         ui.add_space(20.0);
         reserve_section(ui, loaded, reserve_months);
         ui.add_space(20.0);
-        let names: Vec<&str> = loaded
-            .derived
-            .categories
-            .iter()
-            .map(|c| c.name.as_str())
-            .collect();
-        ui.heading("支出分類（P6b）");
-        ui.weak(names.join("、"));
+        categories::show(ui, loaded, &mut state.categories);
     });
 }
 

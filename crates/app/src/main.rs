@@ -47,6 +47,8 @@ struct AmoApp {
     overview: views::overview::State,
     /// 投資頁的 UI 狀態（持倉表排序）
     invest: views::invest::State,
+    /// 收支頁的 UI 狀態（分類下鑽）
+    cashflow: views::cashflow::State,
     /// 準備金月數：投資頁（再平衡）和收支頁共用同一個值
     reserve_months: u32,
     /// 畫面上的資料：可能來自快取，也可能是剛抓到的。`None` = 還沒有任何資料。
@@ -81,6 +83,7 @@ impl AmoApp {
             tab: Tab::default(),
             overview: views::overview::State::default(),
             invest: views::invest::State::default(),
+            cashflow: views::cashflow::State::default(),
             reserve_months: DEFAULT_RESERVE_MONTHS,
             data,
             fetch,
@@ -165,7 +168,9 @@ impl eframe::App for AmoApp {
                 Tab::Invest => {
                     views::invest::show(ui, loaded, &mut self.invest, &mut self.reserve_months)
                 }
-                Tab::Cashflow => views::cashflow::show(ui, loaded, &mut self.reserve_months),
+                Tab::Cashflow => {
+                    views::cashflow::show(ui, loaded, &mut self.cashflow, &mut self.reserve_months)
+                }
             },
         });
     }
