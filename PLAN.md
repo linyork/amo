@@ -119,9 +119,10 @@
 
 ## 6. App 架構
 
-- **狀態**：`AppState { data: LoadState<Portfolio>, ui: UiState }`
-  `LoadState` = `Idle | Loading | Ready(T) | Failed(String)`
-- **非同步讀取**：egui 的 `update()` 不能卡住。讀取放在背景 thread（或 tokio task），結果透過 channel 傳回；`update()` 每幀 `try_recv()`，收到資料後呼叫 `ctx.request_repaint()`。
+- **狀態**：畫面上的資料和「抓資料」的狀態分開放，因為有快取時，「顯示舊資料」和「正在抓新資料」會同時成立：
+  - `data: Option<Loaded>`：`Loaded` = 原始資料＋`Derived`＋抓取時間＋是否來自快取
+  - `fetch: FetchState` = `Idle | Loading(Receiver) | Failed(String)`；抓失敗時保留舊資料，只顯示錯誤
+- **非同步讀取**：egui 的 UI 不能卡住。讀取放在背景 thread（`std::thread`＋`mpsc` channel，不用 tokio），成功後在背景順便寫快取；背景送出結果後呼叫 `ctx.request_repaint()` 叫醒 UI，`App::logic()` 每幀 `try_recv()`。
 - **啟動流程**：先讀本機快取（JSON）馬上顯示，背景再去拉最新資料，回來後替換並寫回快取。畫面角落顯示「資料時間」和「重新整理」按鈕。
 - **計算時機**：資料進來時一次算完所有衍生值，存成 `Derived` struct，不要每幀重算。只有 UI 切換（期間、準備金月數、排序）時才重算對應部分。
 - **中文字型**：`include_bytes!` 嵌入 `assets/fonts/` 的 Noto Sans TC，在 `CreationContext` 註冊到 `Proportional` 和 `Monospace` 字型族的最前面。**第一步就要做**，不然中文全部是方塊。
