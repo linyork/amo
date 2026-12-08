@@ -5,7 +5,10 @@ mod cache;
 mod derived;
 mod fetch;
 mod fonts;
+mod format;
 mod tab;
+mod theme;
+mod views;
 
 use std::path::PathBuf;
 
@@ -119,6 +122,10 @@ impl eframe::App for AmoApp {
             });
         });
 
+        if let Some(loaded) = &self.data {
+            egui::Panel::top("headline").show(ui, |ui| views::header::show(ui, loaded));
+        }
+
         let warn = ui.visuals().warn_fg_color;
         let messages: Vec<&str> = [self.failure(), self.notice.as_deref()]
             .into_iter()
@@ -144,9 +151,9 @@ impl eframe::App for AmoApp {
                 ui.label("還沒有資料。");
             }
             Some(loaded) => match self.tab {
-                Tab::Overview => overview(ui, loaded),
-                Tab::Invest => invest(ui, loaded),
-                Tab::Cashflow => cashflow(ui, loaded),
+                Tab::Overview => views::overview::show(ui, loaded),
+                Tab::Invest => views::invest::show(ui, loaded),
+                Tab::Cashflow => views::cashflow::show(ui, loaded),
             },
         });
     }
@@ -184,58 +191,5 @@ impl AmoApp {
             FetchState::Failed(message) => Some(message),
             _ => None,
         }
-    }
-}
-
-// ── 各分頁的暫時內容：確認資料有接上，正式版面在 P4～P6 ─────────────
-
-fn overview(ui: &mut egui::Ui, loaded: &Loaded) {
-    ui.heading("總覽（P4）");
-    let p = &loaded.data.portfolio;
-    let d = &loaded.derived;
-    ui.label(format!("總資產：{:.0}", p.summary.total_assets));
-    if let (Some(first), Some(last)) = (d.daily.first(), d.daily.last()) {
-        ui.label(format!(
-            "每日快照：{} 天（{}～{}）",
-            d.daily.len(),
-            first.date,
-            last.date
-        ));
-    }
-    if let Some(dd) = &d.drawdown_summary {
-        ui.label(format!("目前距高點：{:.2}%", dd.current * 100.0));
-    }
-}
-
-fn invest(ui: &mut egui::Ui, loaded: &Loaded) {
-    ui.heading("投資（P5）");
-    let p = &loaded.data.portfolio;
-    let categories: Vec<&str> = p.allocations.iter().map(|a| a.category.as_str()).collect();
-    let codes: Vec<&str> = p.holdings.iter().map(|h| h.code.as_str()).collect();
-    ui.label(format!(
-        "配置 {} 類：{}",
-        categories.len(),
-        categories.join("、")
-    ));
-    ui.label(format!("持倉 {} 檔：{}", codes.len(), codes.join("、")));
-}
-
-fn cashflow(ui: &mut egui::Ui, loaded: &Loaded) {
-    ui.heading("收支（P6）");
-    let d = &loaded.derived;
-    match d.spending.avg_12 {
-        Some(avg) => ui.label(format!("近 12 月平均生活支出：{avg:.0}")),
-        None => ui.label("近 12 月平均生活支出：—"),
-    };
-    ui.label(format!("本月到目前：{:.0}", d.spending.month_to_date));
-    if let Some(date) = d.latest_expense {
-        ui.label(format!("資料截至：{date}"));
-    }
-    if let Some(runway) = d.runway {
-        ui.label(format!("現金可撐：{runway:.1} 個月"));
-    }
-    let skipped = loaded.data.skipped_foreign_expenses;
-    if skipped > 0 {
-        ui.weak(format!("（略過 {skipped} 筆非台幣支出）"));
     }
 }
