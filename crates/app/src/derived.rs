@@ -15,7 +15,8 @@ use amo_core::model::{AssetPoint, Portfolio};
 use amo_core::trend::{
     DrawdownPoint, DrawdownSummary, daily_series, drawdown_series, drawdown_summary,
 };
-use chrono::NaiveDate;
+use amo_sheets::SheetData;
+use chrono::{DateTime, NaiveDate, Utc};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Derived {
@@ -54,6 +55,42 @@ impl Derived {
             daily,
             months,
             spending,
+        }
+    }
+}
+
+/// 畫面上的一份資料：原始資料＋衍生值＋它是什麼時候抓的。
+#[derive(Debug)]
+pub struct Loaded {
+    pub fetched_at: DateTime<Utc>,
+    /// 來自本機快取（還沒被最新資料取代）
+    pub from_cache: bool,
+    pub data: SheetData,
+    pub derived: Derived,
+}
+
+impl Loaded {
+    pub fn new(
+        fetched_at: DateTime<Utc>,
+        data: SheetData,
+        from_cache: bool,
+        today: NaiveDate,
+    ) -> Self {
+        // compute 只「借」data.portfolio 一下，算完就還；derived 裡沒有任何借用，
+        // 所以下一行可以把 data 整個搬進 Loaded（對照 P3a 自我參照的 E0505）。
+        let derived = Derived::compute(&data.portfolio, today);
+        Loaded {
+            fetched_at,
+            from_cache,
+            data,
+            derived,
+        }
+    }
+
+    /// 跨過午夜時「本月」可能換了，用新的 today 重算。日期沒變就什麼都不做。
+    pub fn refresh_today(&mut self, today: NaiveDate) {
+        if self.derived.today != today {
+            self.derived = Derived::compute(&self.data.portfolio, today);
         }
     }
 }
@@ -157,5 +194,24 @@ mod tests {
         assert_eq!(derived.drawdown_summary, None);
         assert_eq!(derived.spending.avg_12, None);
         assert_eq!(derived.runway, None);
+    }
+
+    #[test]
+    fn crossing_into_new_month_recomputes() {
+        let data = SheetData {
+            portfolio: sample(),
+            skipped_foreign_expenses: 0,
+        };
+        let fetched_at = chrono::DateTime::<Utc>::MIN_UTC;
+        // 11/30 那天打開：本月是 11 月，months 只到 11 月
+        let mut loaded = Loaded::new(fetched_at, data, true, date(2026, 11, 30));
+        let last = loaded.derived.months.last().map(|m| m.month);
+        assert_eq!(last, Some(YearMonth::new(2026, 11)));
+
+        // 放著不關，過了午夜到 12/1
+        loaded.refresh_today(date(2026, 12, 1));
+        let last = loaded.derived.months.last().map(|m| m.month);
+        assert_eq!(last, Some(YearMonth::new(2026, 12)));
+        assert_eq!(loaded.derived.today, date(2026, 12, 1));
     }
 }
