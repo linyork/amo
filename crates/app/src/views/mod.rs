@@ -9,4 +9,4 @@ pub mod invest;
 pub mod overview;
 mod reserve;
 pub mod settings;
-mod widgets;
+pub mod widgets;

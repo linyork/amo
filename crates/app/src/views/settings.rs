@@ -6,7 +6,11 @@
 use std::path::PathBuf;
 
 use amo_sheets::config::{Config, config_dir, default_config_path};
-use eframe::egui;
+use eframe::egui::{self, Theme, ThemePreference};
+
+use crate::format::Privacy;
+use crate::theme::space;
+use crate::views::widgets::UiExt;
 
 /// 表單內容。
 ///
@@ -38,17 +42,55 @@ impl Form {
     }
 }
 
+/// 顯示設定：深色模式、隱藏金額、展示模式。改了馬上生效，不用按儲存。
+///
+/// 深色模式由 egui 自己記住（eframe 的 persistence，存在本機的 app 資料夾）；
+/// 隱藏金額、展示模式刻意不記，每次開 app 都是關的。
+pub fn display(ui: &mut egui::Ui, privacy: &mut Privacy) {
+    ui.section_header("顯示", "立即生效");
+    ui.add_space(space::SM);
+
+    // 深色模式不是 app 自己的狀態，是 egui 的全域選項：讀出來、給開關改、有變再寫回去
+    let ctx = ui.ctx().clone();
+    let mut dark = ctx.theme() == Theme::Dark;
+    let following_system = ctx.options(|o| o.theme_preference) == ThemePreference::System;
+    let description = if following_system {
+        "目前跟隨系統設定；切換後會記住你的選擇"
+    } else {
+        "已記住你的選擇"
+    };
+    if ui.toggle_row(&mut dark, "深色模式", description).changed() {
+        ctx.set_theme(if dark { Theme::Dark } else { Theme::Light });
+    }
+    if !following_system && ui.small_button("改回跟隨系統").clicked() {
+        ctx.set_theme(ThemePreference::System);
+    }
+
+    ui.separator();
+    ui.toggle_row(
+        &mut privacy.hide_amounts,
+        "隱藏金額",
+        "所有金額顯示成 ***，適合在公共場合打開",
+    );
+    ui.separator();
+    ui.toggle_row(
+        &mut privacy.demo,
+        "展示模式",
+        "投資相關金額 ×0.1，收支頁維持真實金額，適合截圖分享；關掉 app 後恢復",
+    );
+}
+
 pub fn show(ui: &mut egui::Ui, form: &mut Form) -> Option<Outcome> {
     let mut outcome = None;
-    ui.heading("設定");
+    ui.section_header("Google 試算表連線", "");
     if let Some(path) = default_config_path() {
-        ui.weak(format!("設定檔位置：{}", path.display()));
+        ui.note(format!("設定檔位置：{}", path.display()));
     }
-    ui.add_space(12.0);
+    ui.add_space(space::MD);
 
     egui::Grid::new("settings")
         .num_columns(2)
-        .spacing([12.0, 10.0])
+        .spacing([space::MD, space::SM])
         .show(ui, |ui| {
             ui.label("Sheet ID");
             ui.add(
@@ -74,9 +116,9 @@ pub fn show(ui: &mut egui::Ui, form: &mut Form) -> Option<Outcome> {
             ui.end_row();
         });
 
-    ui.add_space(12.0);
+    ui.add_space(space::MD);
     ui.horizontal(|ui| {
-        if ui.button("儲存並重新整理").clicked() {
+        if ui.primary_button("儲存並重新整理").clicked() {
             match save(form) {
                 Ok(()) => outcome = Some(Outcome::Saved),
                 Err(message) => form.error = Some(message),
@@ -89,8 +131,8 @@ pub fn show(ui: &mut egui::Ui, form: &mut Form) -> Option<Outcome> {
     if let Some(error) = &form.error {
         ui.colored_label(ui.visuals().warn_fg_color, error);
     }
-    ui.add_space(12.0);
-    ui.weak("第一次設定請參考 docs/service-account-setup.md：建立 service account、下載金鑰、把試算表分享給它（檢視者）。");
+    ui.add_space(space::MD);
+    ui.note("第一次設定請參考 docs/service-account-setup.md：建立 service account、下載金鑰、把試算表分享給它（檢視者）。");
     outcome
 }
 

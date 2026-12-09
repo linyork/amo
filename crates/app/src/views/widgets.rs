@@ -1,36 +1,309 @@
-//! 幾個頁面共用的小元件。
+//! 各頁面共用的元件：卡片、區塊標題、側邊欄項目、表格。
+//!
+//! 主要用 **extension trait**（`UiExt`）提供：`Ui` 是 egui 的型別，我們不能直接幫它加方法，
+//! 但可以定義自己的 trait 並 `impl UiExt for Ui`。之後只要 `use crate::views::widgets::UiExt;`，
+//! 就能寫 `ui.card(|ui| …)`，和 egui 原生的 `ui.label(…)` 一樣自然。
 
-use eframe::egui::{self, Align, Layout};
+use eframe::egui::{self, Align, Layout, Response, RichText, Sense, Ui, Vec2};
+use egui_extras::{Column, TableBuilder};
 
-/// 數字靠右對齊的格子（放在 `Grid` 裡用）。
-pub fn number_cell(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) {
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+use crate::theme::{self, palette, space, text};
+
+/// 表格的列高、表頭高
+pub const ROW_HEIGHT: f32 = 28.0;
+pub const HEADER_HEIGHT: f32 = 30.0;
+
+pub trait UiExt {
+    /// 一張卡片（撐滿可用寬度），回傳內容閉包的回傳值。
+    fn card<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R;
+
+    /// 卡片的標題列：標題，後面接一段次要說明（可以是空字串）。
+    fn section_header(&mut self, title: &str, subtitle: &str);
+
+    /// 頁面最上方的大標題。
+    fn page_title(&mut self, title: &str);
+
+    /// 次要文字（小字、淡色），用在說明與附註。
+    fn note(&mut self, text: impl Into<String>) -> Response;
+
+    /// 小字但指定顏色（例如 KPI 卡片下方的漲跌）。
+    fn note_colored(&mut self, text: impl Into<String>, color: egui::Color32) -> Response;
+
+    /// 圖例的一項：小色塊＋文字。
+    fn legend_item(&mut self, color: egui::Color32, label: &str);
+
+    /// 主要按鈕：強調色實心底，一個畫面最多一個（例如「儲存」）。
+    fn primary_button(&mut self, label: &str) -> Response;
+
+    /// 側邊欄的一個項目：選中時有底色，滑鼠移上去時淡淡亮起。
+    fn nav_item(&mut self, label: &str, selected: bool) -> Response;
+
+    /// 設定列：左邊標題＋說明，右邊一個左右滑動的開關。整列都可以點。
+    fn toggle_row(&mut self, on: &mut bool, title: &str, description: &str) -> Response;
+}
+
+impl UiExt for Ui {
+    fn card<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
+        theme::card_frame(palette(self))
+            .show(self, |ui| {
+                ui.set_min_width(ui.available_width());
+                add(ui)
+            })
+            .inner
+    }
+
+    fn section_header(&mut self, title: &str, subtitle: &str) {
+        self.horizontal(|ui| {
+            ui.label(RichText::new(title).size(text::SECTION).strong());
+            if !subtitle.is_empty() {
+                ui.note(subtitle);
+            }
+        });
+        self.add_space(space::XS);
+    }
+
+    fn page_title(&mut self, title: &str) {
+        self.label(RichText::new(title).size(text::TITLE).strong());
+    }
+
+    fn note(&mut self, content: impl Into<String>) -> Response {
+        let color = palette(self).muted;
+        self.note_colored(content, color)
+    }
+
+    fn note_colored(&mut self, content: impl Into<String>, color: egui::Color32) -> Response {
+        self.label(RichText::new(content).size(text::SMALL).color(color))
+    }
+
+    fn legend_item(&mut self, color: egui::Color32, label: &str) {
+        let (swatch, _) = self.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+        self.painter().rect_filled(swatch, 3.0, color);
+        self.note(label);
+    }
+
+    fn primary_button(&mut self, label: &str) -> Response {
+        let button = egui::Button::new(RichText::new(label).color(egui::Color32::WHITE))
+            .fill(theme::TREND)
+            .stroke(egui::Stroke::NONE);
+        self.add(button)
+    }
+
+    fn toggle_row(&mut self, on: &mut bool, title: &str, description: &str) -> Response {
+        let row = self.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.label(title);
+                ui.note(description);
+            });
+            // 開關貼齊右邊
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| toggle(ui, on))
+                .inner
+        });
+        let mut response = row.inner;
+        // 點文字也能切換：在整列上再註冊一次點擊
+        let whole = self.interact(row.response.rect, response.id.with("row"), Sense::click());
+        if whole.clicked() && !response.clicked() {
+            *on = !*on;
+            response.mark_changed();
+        }
+        response
+    }
+
+    fn nav_item(&mut self, label: &str, selected: bool) -> Response {
+        let p = palette(self);
+        let size = Vec2::new(self.available_width(), 34.0);
+        let (rect, response) = self.allocate_exact_size(size, Sense::click());
+        let fill = if selected {
+            p.selected
+        } else if response.hovered() {
+            p.hover
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        let painter = self.painter();
+        painter.rect_filled(rect, theme::radius::SM, fill);
+        let color = if selected { p.text } else { p.muted };
+        painter.text(
+            rect.left_center() + Vec2::new(12.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(text::BODY),
+            color,
+        );
+        response
+    }
+}
+
+/// 卡片下方附註的閉包。
+///
+/// 每張卡片的閉包型別都不一樣（捕獲的變數不同），要放進同一個 `Vec`，
+/// 就得用 `Box<dyn …>` 把它們統一成同一種型別（trait object）。
+/// `'a`：閉包可以借用呼叫端的區域變數（例如 `money`、`s`），只要活得比這一排卡片久。
+pub type Extra<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
+
+/// 一張 KPI 卡片的內容：小標題、大數字、下方附註。
+pub struct Kpi<'a> {
+    title: &'a str,
+    value: String,
+    extra: Extra<'a>,
+}
+
+impl<'a> Kpi<'a> {
+    /// `extra`：「任何吃一個 `&mut Ui`、只會被呼叫一次的東西」，畫卡片最下面那行附註。
+    pub fn new(title: &'a str, value: String, extra: impl FnOnce(&mut Ui) + 'a) -> Self {
+        Kpi {
+            title,
+            value,
+            extra: Box::new(extra),
+        }
+    }
+}
+
+/// 一排等寬、**等高**的 KPI 卡片。
+///
+/// immediate mode 畫第一張卡片時，還不知道後面的卡片會多高。
+/// 所以每一幀量出「最高的那張原本要多高」，存進 egui 的暫存記憶體；
+/// 下一幀所有卡片都撐到這個高度。高度有變時多要求重畫一幀，畫面就會馬上對齊。
+pub fn kpi_row(ui: &mut Ui, id: &str, kpis: Vec<Kpi<'_>>) {
+    // 用字串當 key（例如 "overview_kpis"）：每一頁的卡片列各自記自己的高度
+    let key = egui::Id::unique(id);
+    let ctx = ui.ctx().clone();
+    let target: f32 = ctx.data(|d| d.get_temp(key)).unwrap_or(0.0);
+
+    let count = kpis.len();
+    let tallest = ui.columns(count, |columns| {
+        columns
+            .iter_mut()
+            // zip：第 i 個欄位配第 i 張卡片
+            .zip(kpis)
+            .map(|(column, kpi)| {
+                // columns 給的子區塊預設會把文字拉寬填滿，換成一般的由上往下排
+                column
+                    .with_layout(Layout::top_down(Align::Min), |ui| kpi_card(ui, kpi, target))
+                    .inner
+            })
+            .fold(0.0, f32::max)
+    });
+
+    if (tallest - target).abs() > 0.5 {
+        ctx.data_mut(|d| d.insert_temp(key, tallest));
+        ctx.request_repaint();
+    }
+}
+
+/// 畫一張 KPI 卡片，回傳內容「原本」的高度（撐高之前）。
+fn kpi_card(ui: &mut Ui, kpi: Kpi<'_>, min_height: f32) -> f32 {
+    ui.card(|ui| {
+        // 要在畫內容「之前」呼叫：set_min_height 是從目前游標位置往下撐，
+        // 畫完內容才呼叫的話，會在內容下面再多撐一段
+        ui.set_min_height(min_height);
+        // scope 量的是內容本身的高度，不受上面撐高的影響
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = space::XS;
+            ui.note(kpi.title);
+            ui.label(RichText::new(kpi.value).size(text::KPI).strong());
+            (kpi.extra)(ui);
+        })
+        .response
+        .rect
+        .height()
+    })
+}
+
+/// 有外框的表格：圓角淡邊框包住整張表，撐滿可用寬度。
+pub fn framed_table<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let p = palette(ui);
+    egui::Frame::new()
+        .stroke(egui::Stroke::new(1.0, p.border))
+        .corner_radius(theme::radius::SM)
+        .inner_margin(egui::Margin::symmetric(space::SM as i8, space::XS as i8))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+/// 表格的共同設定：斑馬紋、不能拖曳欄寬、不捲動（外層已經有捲動）。
+/// 記得要有一欄是 `Column::remainder()`，表格才會撐滿整個寬度。
+pub fn table(ui: &mut Ui) -> TableBuilder<'_> {
+    TableBuilder::new(ui)
+        .striped(true)
+        .resizable(false)
+        .vscroll(false)
+        .cell_layout(Layout::left_to_right(Align::Center))
+}
+
+/// 數字欄的欄寬：依內容自動，但不小於 `min`（避免數字變長時欄寬跳動）。
+pub fn number_column(min: f32) -> Column {
+    Column::auto().at_least(min)
+}
+
+/// 表頭下方的分隔線。每一格各畫一段，往左右多畫半個間距，接起來才是一整條。
+pub fn header_divider(ui: &Ui) {
+    let rect = ui.max_rect();
+    let half_gap = ui.spacing().item_spacing.x / 2.0;
+    let stroke = egui::Stroke::new(1.0, palette(ui).border);
+    // 線畫在格子外面一點點；設了 clip(true) 的欄位會把格子外的東西裁掉，
+    // 所以複製一支畫筆、把裁切範圍放大到線的位置。
+    // 注意：`with_clip_rect` 會和原本的範圍取交集（只能縮小），放大要用 `set_clip_rect`
+    let mut painter = ui.painter().clone();
+    painter.set_clip_rect(ui.clip_rect().expand2(egui::vec2(half_gap, 4.0)));
+    painter.hline(
+        (rect.left() - half_gap)..=(rect.right() + half_gap),
+        rect.bottom() + 2.0,
+        stroke,
+    );
+}
+
+/// 表頭的一格：次要文字色、粗體、下方分隔線。數字欄靠右。
+pub fn header_cell(ui: &mut Ui, title: &str, numeric: bool) {
+    header_divider(ui);
+    let color = palette(ui).muted;
+    let text = RichText::new(title).size(text::SMALL).strong().color(color);
+    if numeric {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| ui.label(text));
+    } else {
         ui.label(text);
+    }
+}
+
+/// 數字靠右對齊的一格。
+pub fn number_cell(ui: &mut Ui, content: impl Into<egui::WidgetText>) {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        ui.label(content);
     });
 }
 
-/// 一張 KPI 卡片：標題、大數字，下面一行附註由呼叫端用閉包決定怎麼畫。
+/// 左右滑動的開關（iOS／macOS 那種）。改的是 `on` 指向的那個 `bool`。
 ///
-/// `impl FnOnce(&mut egui::Ui)`：「任何吃一個 `&mut Ui`、只會被呼叫一次的東西」。
-/// 和 P3 的 `spawn` 不同，這裡不跨 thread，所以不需要 `Send + 'static`，
-/// 閉包可以直接借用呼叫端的區域變數。
-pub fn kpi_card(
-    ui: &mut egui::Ui,
-    title: &str,
-    value: &str,
-    primary: bool,
-    extra: impl FnOnce(&mut egui::Ui),
-) {
-    egui::Frame::group(ui.style())
-        .inner_margin(12.0)
-        .corner_radius(8.0)
-        .show(ui, |ui| {
-            ui.set_min_width(if primary { 240.0 } else { 170.0 });
-            ui.vertical(|ui| {
-                ui.weak(title);
-                let size = if primary { 30.0 } else { 22.0 };
-                ui.label(egui::RichText::new(value).size(size).strong());
-                extra(ui);
-            });
-        });
+/// `&mut bool`：開關不擁有這個值，只是暫時借來改；值本身還是存在呼叫端
+/// （例如 `self.privacy.hide_amounts`），下一幀再借一次。
+pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
+    let size = Vec2::new(36.0, 20.0);
+    let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
+    if response.clicked() {
+        *on = !*on;
+        response.mark_changed();
+    }
+    // 圓點滑過去的位置：0.0（關）～1.0（開），egui 會在幾幀內平滑過渡
+    let t = ui.ctx().animate_bool_responsive(response.id, *on);
+
+    let p = palette(ui);
+    // 關的時候用半透明的次要文字色：亮色、暗色背景上都看得出開關的形狀
+    let track = if *on {
+        theme::TREND
+    } else {
+        p.muted.linear_multiply(0.45)
+    };
+    let radius = rect.height() / 2.0;
+    let painter = ui.painter();
+    painter.rect_filled(rect, radius, track);
+    let knob_x = egui::lerp((rect.left() + radius)..=(rect.right() - radius), t);
+    let knob = egui::pos2(knob_x, rect.center().y);
+    painter.circle_filled(knob, radius - 3.0, egui::Color32::WHITE);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    response
 }

@@ -13,6 +13,9 @@ pub fn plot(id: &str, height: f32) -> Plot<'static> {
         .allow_drag(false)
         .allow_scroll(false)
         .allow_boxed_zoom(false)
+        // 圖表放在卡片裡，不要再畫一層底色；只留橫向格線，畫面比較乾淨
+        .show_background(false)
+        .show_grid([false, true])
         .x_axis_formatter(|mark, range| date_tick(mark.value, range.end() - range.start()))
 }
 

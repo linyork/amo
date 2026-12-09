@@ -10,6 +10,11 @@ mod tab;
 mod theme;
 mod views;
 
+#[cfg(test)]
+mod fixtures;
+#[cfg(test)]
+mod preview;
+
 use std::path::PathBuf;
 
 use amo_core::cashflow::DEFAULT_RESERVE_MONTHS;
@@ -20,11 +25,16 @@ use crate::derived::Loaded;
 use crate::fetch::FetchState;
 use crate::format::Privacy;
 use crate::tab::Tab;
+// 把 trait 引進來，`ui.card(…)`、`ui.nav_item(…)` 這些方法才看得到
+use crate::views::widgets::UiExt;
 
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("資產管理總覽")
+            // eframe 用 app_id 決定記憶檔的資料夾：Windows 是 %APPDATA%mo\data，
+            // 和 config.toml 放在同一個 amo 資料夾底下
+            .with_app_id("amo")
             .with_inner_size([1200.0, 800.0]),
         ..Default::default()
     };
@@ -78,6 +88,7 @@ struct AmoApp {
 impl AmoApp {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         fonts::install_cjk_font(&cc.egui_ctx);
+        theme::install(&cc.egui_ctx);
 
         // 1. 先讀快取，有的話馬上就有畫面
         let cache_path = cache::default_path();
@@ -160,54 +171,65 @@ impl eframe::App for AmoApp {
 
     /// 每一幀都會被呼叫：在這裡「重新描述整個畫面」（immediate mode）。
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        egui::Panel::top("tabs").show(ui, |ui| {
-            ui.horizontal(|ui| {
-                for tab in Tab::ALL {
-                    ui.selectable_value(&mut self.tab, tab, tab.label());
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    self.status_bar(ui);
-                });
-            });
-        });
+        self.draw(ui);
+    }
+}
 
+impl AmoApp {
+    /// 畫整個畫面。和 `App::ui` 分開：預覽截圖（preview.rs）沒有 `eframe::Frame`，直接呼叫這個。
+    fn draw(&mut self, ui: &mut egui::Ui) {
+        let p = theme::palette(ui);
+
+        // 左側欄：導覽在上，開關與資料時間在下
+        egui::Panel::left("sidebar")
+            .exact_size(theme::SIDEBAR_WIDTH)
+            .resizable(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(p.sidebar)
+                    .inner_margin(egui::Margin::same(12)),
+            )
+            .show(ui, |ui| self.sidebar(ui));
+
+        // 警示訊息每一幀重新收集（最多幾則，複製成 String 成本可忽略），
+        // 之後畫頁面時就不用同時借用 self 的好幾個欄位
+        let messages = self.messages();
+
+        // 內容區：背景色、內距、可捲動
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(p.bg))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        egui::Frame::new()
+                            .inner_margin(egui::Margin {
+                                left: 32,
+                                right: 32,
+                                top: 24,
+                                bottom: 32,
+                            })
+                            .show(ui, |ui| self.content(ui, &messages));
+                    });
+            });
+    }
+
+    /// 內容區：頁面標題、摘要、警示，然後是頁面本身（或設定畫面）。
+    fn content(&mut self, ui: &mut egui::Ui, messages: &[String]) {
         // 每一幀依開關決定金額怎麼顯示；Privacy 和 Money 都是 Copy，直接傳值
         let privacy = self.privacy;
         let investment = privacy.investment();
 
-        if let Some(loaded) = &self.data {
-            egui::Panel::top("headline").show(ui, |ui| views::header::show(ui, loaded, investment));
-        }
-
-        let warn = ui.visuals().warn_fg_color;
-        let messages: Vec<&str> = [self.failure(), self.notice.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect();
-        // 沒有資料時是空切片：`&[Issue]` 實作了 Default（空切片），所以可以 unwrap_or_default
-        let health = self
-            .data
-            .as_ref()
-            .map(|loaded| loaded.derived.health.as_slice())
-            .unwrap_or_default();
-        if !messages.is_empty() || !health.is_empty() {
-            egui::Panel::bottom("messages").show(ui, |ui| {
-                for message in messages {
-                    // 錯誤用警示色（橘黃），不用紅色：紅色留給「漲」
-                    ui.colored_label(warn, message);
-                }
-                for issue in health {
-                    // issue 是 core 的 Issue；實作了 Display，所以能直接放進 format!
-                    ui.colored_label(warn, format!("資料提醒：{issue}"));
-                }
-            });
-        }
-
-        // 設定畫面開著時，佔用整個中間區域
+        // 設定畫面開著時，取代頁面內容
         if let Some(form) = &mut self.settings {
-            let outcome = egui::CentralPanel::default()
-                .show(ui, |ui| views::settings::show(ui, form))
-                .inner;
+            ui.page_title("設定");
+            ui.add_space(theme::space::MD);
+            banner(ui, messages);
+            // 顯示開關：改了馬上生效，不用按儲存。
+            // 這裡同時借用 self.settings（form）和 self.privacy：是不同的欄位，編譯器允許
+            ui.card(|ui| views::settings::display(ui, &mut self.privacy));
+            ui.add_space(theme::space::MD);
+            let outcome = ui.card(|ui| views::settings::show(ui, form));
             // form 的借用到上一行就結束了，這裡才能改 self.settings
             match outcome {
                 Some(views::settings::Outcome::Saved) => {
@@ -220,7 +242,14 @@ impl eframe::App for AmoApp {
             return;
         }
 
-        egui::CentralPanel::default().show(ui, |ui| match &self.data {
+        ui.page_title(self.tab.label());
+        if let Some(loaded) = &self.data {
+            views::header::show(ui, loaded, investment);
+        }
+        ui.add_space(theme::space::MD);
+        banner(ui, messages);
+
+        match &self.data {
             None if self.fetch.is_loading() => {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -247,46 +276,96 @@ impl eframe::App for AmoApp {
                     privacy,
                 ),
             },
+        }
+    }
+
+    /// 側邊欄。上方：app 名稱、三個頁面、設定。下方（由下往上排）：資料時間、重新整理。
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(theme::space::SM);
+        ui.horizontal(|ui| {
+            ui.add_space(12.0);
+            ui.label(
+                egui::RichText::new("資產管理總覽")
+                    .size(theme::text::SECTION)
+                    .strong(),
+            );
         });
+        ui.add_space(theme::space::LG);
+
+        ui.spacing_mut().item_spacing.y = 2.0;
+        for tab in Tab::ALL {
+            let selected = self.settings.is_none() && self.tab == tab;
+            if ui.nav_item(tab.label(), selected).clicked() {
+                self.tab = tab;
+                // 從設定畫面點頁面 = 不存檔離開
+                self.settings = None;
+            }
+        }
+        if ui.nav_item("設定", self.settings.is_some()).clicked() && self.settings.is_none() {
+            self.settings = Some(views::settings::Form::load());
+        }
+
+        // bottom_up：先加的在最下面
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            ui.spacing_mut().item_spacing.y = theme::space::SM;
+            ui.add_space(theme::space::XS);
+            if let Some(loaded) = &self.data {
+                let source = if loaded.from_cache {
+                    "（快取）"
+                } else {
+                    ""
+                };
+                ui.note(format!("資料時間 {}{source}", local_time(loaded)));
+            }
+            let loading = self.fetch.is_loading();
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(!loading, egui::Button::new("重新整理"))
+                    .clicked()
+                {
+                    self.refresh(ui.ctx());
+                }
+                if loading {
+                    ui.spinner();
+                }
+            });
+        });
+    }
+
+    /// 要顯示在內容區上方的警示：抓取失敗、快取問題、資料健康檢查。
+    fn messages(&self) -> Vec<String> {
+        let failure = match &self.fetch {
+            FetchState::Failed(message) | FetchState::NeedsConfig(message) => Some(message.clone()),
+            _ => None,
+        };
+        let health = self
+            .data
+            .iter()
+            .flat_map(|loaded| &loaded.derived.health)
+            // issue 是 core 的 Issue；實作了 Display，所以能直接放進 format!
+            .map(|issue| format!("資料提醒：{issue}"));
+        failure
+            .into_iter()
+            .chain(self.notice.clone())
+            .chain(health)
+            .collect()
     }
 }
 
-impl AmoApp {
-    /// 右上角：隱私開關、資料時間、讀取中、重新整理（right_to_left 排版，所以先加的在最右邊）。
-    fn status_bar(&mut self, ui: &mut egui::Ui) {
-        // toggle_value：按一下切換 bool，開著的時候按鈕呈「按下」狀態
-        ui.toggle_value(&mut self.privacy.demo, "展示模式")
-            .on_hover_text("投資相關金額 ×0.1；收支頁維持真實金額");
-        ui.toggle_value(&mut self.privacy.hide_amounts, "隱藏金額");
-        if ui.button("設定").clicked() && self.settings.is_none() {
-            self.settings = Some(views::settings::Form::load());
-        }
-        ui.separator();
-        let loading = self.fetch.is_loading();
-        if ui
-            .add_enabled(!loading, egui::Button::new("重新整理"))
-            .clicked()
-        {
-            self.refresh(ui.ctx());
-        }
-        if loading {
-            ui.spinner();
-        }
-        if let Some(loaded) = &self.data {
-            let time = local_time(loaded);
-            let source = if loaded.from_cache {
-                "（快取）"
-            } else {
-                ""
-            };
-            ui.weak(format!("資料時間 {time}{source}"));
-        }
+/// 警示訊息：一張橘黃色邊框的卡片。沒有訊息就什麼都不畫。
+fn banner(ui: &mut egui::Ui, messages: &[String]) {
+    if messages.is_empty() {
+        return;
     }
-
-    fn failure(&self) -> Option<&str> {
-        match &self.fetch {
-            FetchState::Failed(message) | FetchState::NeedsConfig(message) => Some(message),
-            _ => None,
-        }
-    }
+    let p = theme::palette(ui);
+    theme::card_frame(p)
+        .stroke(egui::Stroke::new(1.0, p.warn))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            for message in messages {
+                // 錯誤用警示色（橘黃），不用紅色：紅色留給「漲」
+                ui.colored_label(p.warn, message);
+            }
+        });
+    ui.add_space(theme::space::MD);
 }

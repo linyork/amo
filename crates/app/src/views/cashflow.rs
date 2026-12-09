@@ -8,8 +8,8 @@ use egui_plot::{Bar, BarChart, HLine, LineStyle, Plot};
 
 use crate::derived::Loaded;
 use crate::format::{self, Money, Privacy};
-use crate::theme;
-use crate::views::widgets::kpi_card;
+use crate::theme::{self, space};
+use crate::views::widgets::{Kpi, UiExt, kpi_row};
 use crate::views::{categories, reserve};
 
 /// 長條圖顯示最近幾個月
@@ -32,15 +32,13 @@ pub fn show(
     reserve_months: &mut u32,
     privacy: Privacy,
 ) {
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        summary_cards(ui, loaded, privacy);
-        ui.add_space(20.0);
-        monthly_chart(ui, loaded, privacy.real());
-        ui.add_space(20.0);
-        reserve_section(ui, loaded, reserve_months, privacy);
-        ui.add_space(20.0);
-        categories::show(ui, loaded, &mut state.categories, privacy.real());
-    });
+    summary_cards(ui, loaded, privacy);
+    ui.add_space(space::MD);
+    ui.card(|ui| monthly_chart(ui, loaded, privacy.real()));
+    ui.add_space(space::MD);
+    ui.card(|ui| reserve_section(ui, loaded, reserve_months, privacy));
+    ui.add_space(space::MD);
+    ui.card(|ui| categories::show(ui, loaded, &mut state.categories, privacy.real()));
 }
 
 // ── 生活開銷摘要 ───────────────────────────────────────────
@@ -51,65 +49,54 @@ fn summary_cards(ui: &mut egui::Ui, loaded: &Loaded, privacy: Privacy) {
     let s = &d.spending;
     let dash = || "—".to_owned();
 
-    ui.horizontal_wrapped(|ui| {
-        kpi_card(
-            ui,
-            "近 12 月平均",
-            &s.avg_12.map_or_else(dash, |v| real.amount(v)),
-            true,
-            |ui| {
-                ui.weak(format!("一次性支出合計 {}", real.amount(s.one_off_12)));
-            },
-        );
-
-        kpi_card(
-            ui,
-            "近 3 月平均",
-            &s.avg_3.map_or_else(dash, |v| real.amount(v)),
-            false,
-            |ui| {
-                if let Some(change) = s.change_3_vs_12 {
-                    let text = format!("比近 12 月 {}", format::signed_percent(change));
-                    if s.is_spending_up() {
-                        // 支出變多不是「漲」，用警示色不用紅
-                        ui.colored_label(ui.visuals().warn_fg_color, text);
-                    } else {
-                        ui.weak(text);
+    kpi_row(
+        ui,
+        "cashflow_kpis",
+        vec![
+            Kpi::new(
+                "近 12 月平均",
+                s.avg_12.map_or_else(dash, |v| real.amount(v)),
+                |ui| {
+                    ui.note(format!("一次性支出合計 {}", real.amount(s.one_off_12)));
+                },
+            ),
+            Kpi::new(
+                "近 3 月平均",
+                s.avg_3.map_or_else(dash, |v| real.amount(v)),
+                |ui| {
+                    if let Some(change) = s.change_3_vs_12 {
+                        let text = format!("比近 12 月 {}", format::signed_percent(change));
+                        if s.is_spending_up() {
+                            // 支出變多不是「漲」，用警示色不用紅
+                            ui.note_colored(text, ui.visuals().warn_fg_color);
+                        } else {
+                            ui.note(text);
+                        }
                     }
-                }
-            },
-        );
-
-        kpi_card(
-            ui,
-            "本月到目前",
-            &real.amount(s.month_to_date),
-            false,
-            |ui| {
+                },
+            ),
+            Kpi::new("本月到目前", real.amount(s.month_to_date), |ui| {
                 if let Some(date) = d.latest_expense {
-                    ui.weak(format!("資料截至 {date}"));
+                    ui.note(format!("資料截至 {date}"));
                 }
-            },
-        );
-
-        kpi_card(
-            ui,
-            "現金可撐",
-            &d.runway.map_or_else(dash, format::months),
-            false,
-            |ui| {
-                ui.weak(format!(
-                    "現金 {}",
-                    // 現金是投資相關的金額，展示模式時跟著縮小
-                    cash.amount(loaded.data.portfolio.summary.cash_total)
-                ));
-            },
-        );
-    });
+            }),
+            Kpi::new(
+                "現金可撐",
+                d.runway.map_or_else(dash, format::months),
+                |ui| {
+                    ui.note(format!(
+                        "現金 {}",
+                        // 現金是投資相關的金額，展示模式時跟著縮小
+                        cash.amount(loaded.data.portfolio.summary.cash_total)
+                    ));
+                },
+            ),
+        ],
+    );
 
     let skipped = loaded.data.skipped_foreign_expenses;
     if skipped > 0 {
-        ui.weak(format!("（略過 {skipped} 筆非台幣支出）"));
+        ui.note(format!("（略過 {skipped} 筆非台幣支出）"));
     }
 }
 
@@ -174,19 +161,21 @@ fn bar(x: usize, value: f64, color: Color32, partial: bool, name: String) -> Bar
 type BarFormatter = Box<dyn Fn(&Bar, &BarChart) -> String>;
 
 fn bar_label(money: Money) -> BarFormatter {
-    Box::new(move |bar, _| {
-        format!(
-            "{}
-{}",
-            bar.name,
-            money.amount(bar.value)
-        )
-    })
+    Box::new(move |bar, _| format!("{}\n{}", bar.name, money.amount(bar.value)))
 }
 
 fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
     let d = &loaded.derived;
-    ui.heading("每月支出");
+    ui.horizontal(|ui| {
+        ui.section_header("每月支出", "最近 24 個月");
+        // 圖例接在標題後面，不蓋在長條上
+        ui.add_space(space::LG);
+        ui.legend_item(theme::LIVING, "生活支出");
+        ui.add_space(space::SM);
+        ui.legend_item(theme::ONE_OFF, "一次性支出");
+        ui.add_space(space::SM);
+        ui.note("虛線：近 12 月平均");
+    });
     let bars = month_bars(&d.months, d.today);
     let months: Vec<YearMonth> = bars.iter().map(|b| b.month).collect();
 
@@ -243,7 +232,8 @@ fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
         .allow_drag(false)
         .allow_scroll(false)
         .allow_boxed_zoom(false)
-        .legend(egui_plot::Legend::default())
+        .show_background(false)
+        .show_grid([false, true])
         .x_axis_formatter(|mark, _| month_tick(mark.value, &months))
         .y_axis_formatter(|mark, _| money.wan(mark.value))
         // 長條自己有提示，不要再顯示游標座標
@@ -255,23 +245,24 @@ fn monthly_chart(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
                 plot_ui.hline(line);
             }
         });
-    ui.weak("虛線是近 12 月平均生活支出；最右邊淡色的是本月（還沒過完）");
+    ui.note("最右邊淡色的是本月（還沒過完）");
 }
 
 // ── 準備金 ─────────────────────────────────────────────────
 
 fn reserve_section(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32, privacy: Privacy) {
-    ui.heading("準備金");
+    ui.section_header("準備金", "保留幾個月的生活支出不拿去投資");
     reserve::picker(ui, reserve_months);
+    ui.add_space(space::SM);
     let r = reserve::compute(loaded, *reserve_months);
     let warn = ui.visuals().warn_fg_color;
     let (real, cash) = (privacy.real(), privacy.investment());
 
     egui::Grid::new("reserve")
         .num_columns(2)
-        .spacing([24.0, 6.0])
+        .spacing([space::LG, space::SM])
         .show(ui, |ui| {
-            ui.label("準備金");
+            ui.note("準備金");
             ui.label(format!(
                 "{}（{} 個月 × 近 12 月平均）",
                 real.amount(r.amount),
@@ -279,7 +270,7 @@ fn reserve_section(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32,
             ));
             ui.end_row();
 
-            ui.label("可動用現金");
+            ui.note("可動用現金");
             // 展示模式（你選的 B）：可動用現金 = (現金 − 準備金) × 0.1，整個結果一起縮小。
             // 這時「縮小後的現金 − 真實的準備金」不等於畫面上的可動用現金，所以不列算式的數字
             let text = if privacy.demo {
@@ -299,7 +290,7 @@ fn reserve_section(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32,
             ui.end_row();
         });
     if loaded.derived.spending.avg_12.is_none() {
-        ui.weak("近 12 月平均算不出來，準備金視為 0");
+        ui.note("近 12 月平均算不出來，準備金視為 0");
     }
 }
 

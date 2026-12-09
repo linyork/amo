@@ -11,7 +11,11 @@ use eframe::egui::{self, Color32, Mesh, Pos2, Sense, Shape, Vec2};
 
 use crate::derived::Loaded;
 use crate::format::{self, Money};
-use crate::views::widgets::number_cell;
+use crate::theme::space;
+use crate::views::widgets::{
+    self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_cell, number_cell, number_column,
+};
+use egui_extras::Column;
 
 /// 圓環圖最多幾塊：前 7 大＋「其他」
 const MAX_SLICES: usize = 8;
@@ -203,34 +207,32 @@ pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money)
     // 先決定要不要返回／下鑽，最後才改 state：畫面這一幀借用 state 時不能同時改它
     let mut action: Option<Action> = None;
 
-    ui.horizontal(|ui| {
-        match &state.drill {
-            None => {
-                ui.heading("支出分類");
+    ui.horizontal(|ui| match &state.drill {
+        None => ui.section_header("支出分類", "近 12 個完整月的生活支出"),
+        Some(category) => {
+            if ui.button("← 全部分類").clicked() {
+                action = Some(Action::Back);
             }
-            Some(category) => {
-                if ui.button("← 全部分類").clicked() {
-                    action = Some(Action::Back);
-                }
-                ui.heading(format!("{category} 的子分類"));
-            }
+            ui.section_header(&format!("{category} 的子分類"), "近 12 個完整月");
         }
-        ui.weak("近 12 個完整月的生活支出");
     });
+    ui.add_space(space::SM);
 
     let drilled = state.drill.is_some();
     let stats = state.current(loaded);
     if stats.is_empty() {
-        ui.weak("沒有資料");
+        ui.note("沒有資料");
     } else {
         ui.horizontal_top(|ui| {
             if let Some(clicked) = donut(ui, stats, drilled, money) {
                 action = Some(Action::Drill(clicked));
             }
-            ui.add_space(24.0);
-            if let Some(clicked) = table(ui, stats, drilled, money) {
-                action = Some(Action::Drill(clicked));
-            }
+            ui.add_space(space::XL);
+            ui.vertical(|ui| {
+                if let Some(clicked) = table(ui, stats, drilled, money) {
+                    action = Some(Action::Drill(clicked));
+                }
+            });
         });
     }
 
@@ -292,44 +294,54 @@ fn table(ui: &mut egui::Ui, stats: &[CategoryStat], drilled: bool, money: Money)
     // 表格上色要和圓環圖一致：同一個分類用同一個顏色
     let colored: Vec<&str> = slices(stats).iter().map(|s| s.name).collect();
 
-    egui::Grid::new("categories")
-        .num_columns(5)
-        .striped(true)
-        .spacing([20.0, 6.0])
-        .show(ui, |ui| {
-            ui.label("");
-            ui.strong("分類");
-            for title in ["占比", "月均", "比前 12 月"] {
-                number_cell(ui, egui::RichText::new(title).strong());
-            }
-            ui.end_row();
-
-            for stat in stats {
-                let color = colored
-                    .iter()
-                    .position(|name| *name == stat.name)
-                    .map_or(PALETTE[MAX_SLICES - 1], |i| PALETTE[i]);
-                let (swatch, _) = ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
-                ui.painter().rect_filled(swatch, 2.0, color);
-
-                let name = display_name(&stat.name);
-                if drilled {
-                    ui.label(name);
-                } else if ui.link(name).clicked() {
-                    clicked = Some(stat.name.clone());
+    // 表格放在圓環圖右邊，framed_table 撐滿剩下的寬度，就會貼齊卡片右緣
+    framed_table(ui, |ui| {
+        widgets::table(ui)
+            .id_salt("categories")
+            // 分類欄吃掉剩下的寬度，數字欄靠右
+            .column(Column::remainder().at_least(120.0))
+            .columns(number_column(90.0), 3)
+            .header(HEADER_HEIGHT, |mut header| {
+                header.col(|ui| header_cell(ui, "分類", false));
+                for title in ["占比", "月均", "比前 12 月"] {
+                    header.col(|ui| header_cell(ui, title, true));
                 }
-                number_cell(ui, format::percent(stat.share));
-                number_cell(ui, money.amount(stat.monthly_avg));
-                // 支出變化不是漲跌，不用紅綠
-                number_cell(
-                    ui,
-                    stat.change.map_or("—".to_owned(), format::signed_percent),
-                );
-                ui.end_row();
-            }
-        });
+            })
+            .body(|mut body| {
+                for stat in stats {
+                    let color = colored
+                        .iter()
+                        .position(|name| *name == stat.name)
+                        .map_or(PALETTE[MAX_SLICES - 1], |i| PALETTE[i]);
+                    body.row(ROW_HEIGHT, |mut tr| {
+                        tr.col(|ui| {
+                            // 色塊：和圓環圖同一個顏色
+                            let (swatch, _) =
+                                ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+                            ui.painter().rect_filled(swatch, 3.0, color);
+                            let name = display_name(&stat.name);
+                            if drilled {
+                                ui.label(name);
+                            } else if ui.link(name).clicked() {
+                                clicked = Some(stat.name.clone());
+                            }
+                        });
+                        tr.col(|ui| number_cell(ui, format::percent(stat.share)));
+                        tr.col(|ui| number_cell(ui, money.amount(stat.monthly_avg)));
+                        // 支出變化不是漲跌，不用紅綠
+                        tr.col(|ui| {
+                            number_cell(
+                                ui,
+                                stat.change.map_or("—".to_owned(), format::signed_percent),
+                            );
+                        });
+                    });
+                }
+            });
+    });
     if !drilled {
-        ui.weak("點分類名稱或圓環看子分類；前 12 月不足 12 個月時顯示「—」");
+        ui.add_space(space::SM);
+        ui.note("點分類名稱或圓環看子分類；前 12 月不足 12 個月時顯示「—」");
     }
     clicked
 }

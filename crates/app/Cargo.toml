@@ -10,11 +10,17 @@ amo-sheets = { version = "0.1.0", path = "../sheets" }
 anyhow = "1.0.105"
 chrono = { version = "0.4.45", default-features = false, features = ["std", "clock", "serde"] }
 directories = "6"
-eframe = "0.38"
+# persistence：記住深色模式、視窗大小（存在本機的 app 資料夾，不含任何金鑰或資料）
+eframe = { version = "0.38", features = ["persistence"] }
+egui_extras = { version = "0.38", default-features = false }
 egui_plot = "0.39"
 rfd = "0.18"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+
+[dev-dependencies]
+# 只在 `cargo test` 時編譯：用假資料把畫面畫成 PNG（src/preview.rs），不影響發行版
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
 
 [lints]
 workspace = true

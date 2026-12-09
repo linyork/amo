@@ -7,8 +7,12 @@ use amo_core::model::Holding;
 use eframe::egui::{self, Rect, Sense, Vec2};
 
 use crate::format::{self, Money};
-use crate::theme;
-use crate::views::widgets::number_cell;
+use crate::theme::{self, space, text};
+use crate::views::widgets::{
+    self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_divider, number_cell,
+    number_column,
+};
+use egui_extras::Column;
 
 /// 市值欄小橫條的大小
 const VALUE_BAR_SIZE: Vec2 = Vec2::new(60.0, 8.0);
@@ -139,67 +143,106 @@ pub fn sort_rows(rows: &mut [HoldingRow<'_>], sort: Sort) {
 // ── 畫面 ───────────────────────────────────────────────────
 
 pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort, money: Money) {
-    ui.heading("持倉明細");
+    ui.section_header("持倉明細", "點欄位標題排序");
     // 借用 holdings 算出占股票比；7 檔，每一幀重排也不到一微秒
     let mut rows = holding_rows(holdings);
     sort_rows(&mut rows, *sort);
     let max_value = rows.iter().map(|r| r.holding.value).fold(0.0, f64::max);
     let neutral = ui.visuals().text_color();
+    let muted = theme::palette(ui).muted;
+    // 表頭點了哪一欄：先記下來，表格畫完（sort 的借用結束）才改
+    let mut clicked = None;
 
-    egui::Grid::new("holdings")
-        .num_columns(SortColumn::ALL.len())
-        .striped(true)
-        .spacing([20.0, 6.0])
-        .show(ui, |ui| {
-            for column in SortColumn::ALL {
-                let text = egui::RichText::new(format!("{}{}", column.label(), sort.arrow(column)))
-                    .strong();
-                // 沒有外框的按鈕：看起來像表頭文字，但可以點
-                let button = egui::Button::new(text).frame(false);
-                let clicked = if column.is_numeric() {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add(button)
-                    })
-                    .inner
-                    .clicked()
-                } else {
-                    ui.add(button).clicked()
-                };
-                if clicked {
-                    *sort = sort.click(column);
+    // 外框裡面整張表；`framed_table` 回傳的是閉包的回傳值，這裡用不到
+    framed_table(ui, |ui| {
+        widgets::table(ui)
+            .id_salt("holdings")
+            .column(Column::auto().at_least(70.0))
+            // 名稱欄吃掉剩下的寬度，整張表撐滿卡片，數字欄靠右
+            .column(Column::remainder().at_least(110.0))
+            .columns(number_column(80.0), 2)
+            // 市值欄：數字＋小橫條
+            .column(number_column(170.0))
+            .columns(number_column(80.0), 3)
+            .header(HEADER_HEIGHT, |mut header| {
+                for column in SortColumn::ALL {
+                    header.col(|ui| {
+                        header_divider(ui);
+                        let title = format!("{}{}", column.label(), sort.arrow(column));
+                        let text = egui::RichText::new(title)
+                            .size(text::SMALL)
+                            .strong()
+                            .color(muted);
+                        // 沒有外框的按鈕：看起來像表頭文字，但可以點
+                        let button = egui::Button::new(text).frame(false);
+                        let response = if column.is_numeric() {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                ui.add(button)
+                            })
+                            .inner
+                        } else {
+                            ui.add(button)
+                        };
+                        if response.clicked() {
+                            clicked = Some(column);
+                        }
+                    });
                 }
-            }
-            ui.end_row();
-
-            for row in &rows {
-                let h = row.holding;
-                ui.label(h.code.as_str());
-                ui.label(h.name.as_str());
-                // 股數也跟著縮放／隱藏：不然「股數 × 市價」就能算回真實市值
-                number_cell(ui, money.amount(h.shares));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(money.amount(h.total_cost))
-                        .on_hover_text(format!("單位成本 {:.2}", h.unit_cost));
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(money.amount(h.value));
-                    value_bar(ui, h.value, max_value);
-                });
-                number_cell(ui, format::percent(row.weight));
-                number_cell(
-                    ui,
-                    egui::RichText::new(format::signed_percent(h.change_rate))
-                        .color(theme::change_color(h.change_rate, neutral)),
-                );
-                number_cell(
-                    ui,
-                    egui::RichText::new(format::signed_percent(h.net_change_rate))
-                        .color(theme::change_color(h.net_change_rate, neutral)),
-                );
-                ui.end_row();
-            }
-        });
-    ui.weak("點欄位標題排序；淨幅度含股利；滑鼠移到成本上看單位成本");
+            })
+            .body(|mut body| {
+                for row in &rows {
+                    let h = row.holding;
+                    body.row(ROW_HEIGHT, |mut tr| {
+                        tr.col(|ui| {
+                            ui.label(h.code.as_str());
+                        });
+                        tr.col(|ui| {
+                            ui.label(h.name.as_str());
+                        });
+                        // 股數也跟著縮放／隱藏：不然「股數 × 市價」就能算回真實市值
+                        tr.col(|ui| number_cell(ui, money.amount(h.shares)));
+                        tr.col(|ui| {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(money.amount(h.total_cost))
+                                        .on_hover_text(format!("單位成本 {:.2}", h.unit_cost));
+                                },
+                            );
+                        });
+                        tr.col(|ui| {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(money.amount(h.value));
+                                    value_bar(ui, h.value, max_value);
+                                },
+                            );
+                        });
+                        tr.col(|ui| number_cell(ui, format::percent(row.weight)));
+                        tr.col(|ui| {
+                            number_cell(
+                                ui,
+                                egui::RichText::new(format::signed_percent(h.change_rate))
+                                    .color(theme::change_color(h.change_rate, neutral)),
+                            );
+                        });
+                        tr.col(|ui| {
+                            number_cell(
+                                ui,
+                                egui::RichText::new(format::signed_percent(h.net_change_rate))
+                                    .color(theme::change_color(h.net_change_rate, neutral)),
+                            );
+                        });
+                    });
+                }
+            });
+    });
+    if let Some(column) = clicked {
+        *sort = sort.click(column);
+    }
+    ui.add_space(space::SM);
+    ui.note("淨幅度含股利；滑鼠移到成本上看單位成本");
 }
 
 /// 市值旁的小橫條：最大的那檔填滿，其他按比例。不是漲跌，用藍色。
@@ -211,9 +254,11 @@ fn value_bar(ui: &mut egui::Ui, value: f64, max_value: f64) {
         0.0
     };
     let fill = Rect::from_min_size(rect.min, Vec2::new(rect.width() * fraction, rect.height()));
+    let round = rect.height() / 2.0;
+    let track = theme::palette(ui).track;
     let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, ui.visuals().extreme_bg_color);
-    painter.rect_filled(fill, 2.0, theme::TREND);
+    painter.rect_filled(rect, round, track);
+    painter.rect_filled(fill, round, theme::TREND);
 }
 
 #[cfg(test)]

@@ -8,9 +8,9 @@ use egui_plot::{Line, PlotPoints};
 
 use crate::derived::Loaded;
 use crate::format::{self, Money};
-use crate::theme;
+use crate::theme::{self, space, text};
 use crate::views::chart;
-use crate::views::widgets::kpi_card;
+use crate::views::widgets::{Kpi, UiExt, kpi_row};
 
 /// 實體資產卡片要附「避險」的占配置比
 const HEDGE_CATEGORY: &str = "避險";
@@ -23,13 +23,11 @@ pub struct State {
 }
 
 pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        kpi_cards(ui, loaded, money);
-        ui.add_space(20.0);
-        asset_trend(ui, loaded, state, money);
-        ui.add_space(20.0);
-        drawdown(ui, loaded, state.period, money);
-    });
+    kpi_cards(ui, loaded, money);
+    ui.add_space(space::MD);
+    ui.card(|ui| asset_trend(ui, loaded, state, money));
+    ui.add_space(space::MD);
+    ui.card(|ui| drawdown(ui, loaded, state.period, money));
 }
 
 // ── 總資產走勢 ─────────────────────────────────────────────
@@ -39,26 +37,29 @@ fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Mon
     let neutral = ui.visuals().text_color();
 
     ui.horizontal(|ui| {
-        ui.heading("總資產走勢");
-        ui.add_space(12.0);
-        for period in Period::ALL {
-            ui.selectable_value(&mut state.period, period, period.label());
-        }
+        ui.section_header("總資產走勢", "");
         if let Some(change) = period_change(daily, state.period) {
-            ui.add_space(12.0);
             let mut text = money.signed_amount(change.amount);
             if let Some(rate) = change.rate {
                 text.push_str(&format!("（{}）", format::signed_percent(rate)));
             }
             ui.colored_label(theme::change_color(change.amount, neutral), text);
-            ui.weak(format!("自 {} 起", change.from.date));
+            ui.note(format!("自 {} 起", change.from.date));
         }
+        // 期間切換放在最右邊
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // right_to_left 會倒著排，所以反過來加，畫面上才是 1月、3月、1年、全部
+            for period in Period::ALL.into_iter().rev() {
+                ui.selectable_value(&mut state.period, period, period.label());
+            }
+        });
     });
+    ui.add_space(space::SM);
 
     // window 回傳的是 daily 的一段切片，沒有複製資料
     let points = trend::window(daily, state.period);
     if points.is_empty() {
-        ui.weak("沒有快照資料");
+        ui.note("沒有快照資料");
         return;
     }
     // 面積填到期間內的最低點，而不是 0：否則一千萬上下的起伏會被壓成一條平線
@@ -85,14 +86,15 @@ fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Mon
 
 fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period, money: Money) {
     let d = &loaded.derived;
-    ui.heading("回撤");
+    ui.section_header("回撤", "和走勢圖同一個期間");
     let Some(summary) = &d.drawdown_summary else {
-        ui.weak("沒有快照資料");
+        ui.note("沒有快照資料");
         return;
     };
     let neutral = ui.visuals().text_color();
 
     ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = space::XL;
         stat(
             ui,
             "目前距高點",
@@ -124,6 +126,7 @@ fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period, money: Money) {
             theme::change_color(summary.max.drawdown, neutral),
         );
     });
+    ui.add_space(space::SM);
 
     // 和走勢圖用同一個期間。drawdown 和 daily 一一對應（同長度），所以用同一個起點
     let start = d.daily.len() - trend::window(&d.daily, period).len();
@@ -146,18 +149,17 @@ fn drawdown(ui: &mut egui::Ui, loaded: &Loaded, period: Period, money: Money) {
         .show(ui, |plot_ui| plot_ui.line(line));
 }
 
-/// 回撤區的一個小數字：灰色標題＋有顏色的值。
+/// 回撤區的一個小數字：淡色小標題＋有顏色的值。
 fn stat(ui: &mut egui::Ui, title: &str, value: String, color: egui::Color32) {
-    egui::Frame::group(ui.style())
-        .inner_margin(10.0)
-        .corner_radius(8.0)
-        .show(ui, |ui| {
-            ui.set_min_width(200.0);
-            ui.vertical(|ui| {
-                ui.weak(title);
-                ui.label(egui::RichText::new(value).size(18.0).color(color));
-            });
-        });
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = space::XS;
+        ui.note(title);
+        ui.label(
+            egui::RichText::new(value)
+                .size(text::SECTION + 2.0)
+                .color(color),
+        );
+    });
 }
 
 fn kpi_cards(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
@@ -166,57 +168,46 @@ fn kpi_cards(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
     let neutral = ui.visuals().text_color();
     let month = period_change(&loaded.derived.daily, Period::OneMonth);
 
-    ui.horizontal_wrapped(|ui| {
-        kpi_card(ui, "總資產", &money.amount(s.total_assets), true, |ui| {
-            if let Some(change) = month {
-                let color = theme::change_color(change.amount, neutral);
-                let mut text = format!("近 1 月 {}", money.signed_amount(change.amount));
-                if let Some(rate) = change.rate {
-                    text.push_str(&format!("（{}）", format::signed_percent(rate)));
+    // 每張卡片的附註是一個閉包；Kpi::new 把它們裝進 Box，才能放在同一個 Vec
+    kpi_row(
+        ui,
+        "overview_kpis",
+        vec![
+            Kpi::new("總資產", money.amount(s.total_assets), |ui| {
+                if let Some(change) = month {
+                    let color = theme::change_color(change.amount, neutral);
+                    let mut text = format!("近 1 月 {}", money.signed_amount(change.amount));
+                    if let Some(rate) = change.rate {
+                        text.push_str(&format!("（{}）", format::signed_percent(rate)));
+                    }
+                    ui.note_colored(text, color);
                 }
-                ui.colored_label(color, text);
-            }
-        });
-
-        kpi_card(
-            ui,
-            "股票市值",
-            &money.amount(s.stock_value),
-            false,
-            |ui| {
+            }),
+            Kpi::new("股票市值", money.amount(s.stock_value), |ui| {
                 let color = theme::change_color(s.total_gain, neutral);
-                ui.colored_label(
-                    color,
+                ui.note_colored(
                     format!(
-                        "未實現損益 {}（{}）",
+                        "未實現 {}（{}）",
                         money.signed_amount(s.total_gain),
                         format::signed_percent(s.gain_rate)
                     ),
+                    color,
                 );
-            },
-        );
-
-        kpi_card(ui, "現金", &money.amount(s.cash_total), false, |ui| {
-            if let Some(ratio) = allocation_ratio(p, CASH_CATEGORY) {
-                ui.weak(format!("占配置 {}", format::percent(ratio)));
-            }
-        });
-
-        // 沒有附註的卡片：傳一個什麼都不做的閉包
-        kpi_card(ui, "應收款", &money.amount(s.receivables), false, |_| {});
-
-        kpi_card(
-            ui,
-            "實體資產",
-            &money.amount(s.physical_assets),
-            false,
-            |ui| {
-                if let Some(ratio) = allocation_ratio(p, HEDGE_CATEGORY) {
-                    ui.weak(format!("避險占配置 {}", format::percent(ratio)));
+            }),
+            Kpi::new("現金", money.amount(s.cash_total), |ui| {
+                if let Some(ratio) = allocation_ratio(p, CASH_CATEGORY) {
+                    ui.note(format!("占配置 {}", format::percent(ratio)));
                 }
-            },
-        );
-    });
+            }),
+            // 沒有附註：傳一個什麼都不做的閉包；高度由 kpi_row 對齊
+            Kpi::new("應收款", money.amount(s.receivables), |_| {}),
+            Kpi::new("實體資產", money.amount(s.physical_assets), |ui| {
+                if let Some(ratio) = allocation_ratio(p, HEDGE_CATEGORY) {
+                    ui.note(format!("避險占配置 {}", format::percent(ratio)));
+                }
+            }),
+        ],
+    );
 }
 
 /// 某個配置類別的當前占比；試算表裡沒有這個類別時是 `None`。
