@@ -20,8 +20,28 @@ pub mod widgets;
 
 use eframe::egui;
 
+/// 視窗左上角與工作列的圖標。圖檔在編譯時嵌進執行檔（`include_bytes!`），不用另外帶檔案。
+///
+/// 解碼失敗就回傳 `None`，用 eframe 預設的圖標，不讓 app 因為圖標開不起來。
+/// （測試保證內嵌的檔案解得開，實際上不會發生。）
+pub fn window_icon() -> Option<egui::IconData> {
+    const PNG: &[u8] = include_bytes!("../../../assets/icon/amo-256.png");
+    eframe::icon_data::from_png_bytes(PNG).ok()
+}
+
 /// 啟動時設定一次：字型和外觀。app 和預覽截圖都要呼叫，畫面才會一樣。
 pub fn install(ctx: &egui::Context) {
     fonts::install_cjk_font(ctx);
     theme::install(ctx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_window_icon_decodes() {
+        let icon = window_icon().expect("內嵌的 amo-256.png 應該解得開");
+        assert_eq!((icon.width, icon.height), (256, 256));
+    }
 }

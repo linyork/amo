@@ -36,15 +36,19 @@ pub use ui::install as install_style;
 
 /// 開視窗、跑 app，直到使用者關掉視窗。
 pub fn run() -> eframe::Result {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("資產管理總覽")
+        // eframe 用 app_id 決定記憶檔（深色模式、視窗大小）的資料夾：
+        // Windows 是 %APPDATA%\amo\data，和 config.toml 在同一個 amo 資料夾底下
+        .with_app_id("amo")
+        // 再窄的話表格和卡片都擠不下了
+        .with_min_inner_size([480.0, 480.0])
+        .with_inner_size([1200.0, 800.0]);
+    if let Some(icon) = ui::window_icon() {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_title("資產管理總覽")
-            // eframe 用 app_id 決定記憶檔（深色模式、視窗大小）的資料夾：
-            // Windows 是 %APPDATA%\amo\data，和 config.toml 在同一個 amo 資料夾底下
-            .with_app_id("amo")
-            // 再窄的話表格和卡片都擠不下了
-            .with_min_inner_size([480.0, 480.0])
-            .with_inner_size([1200.0, 800.0]),
+        viewport,
         ..Default::default()
     };
 

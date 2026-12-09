@@ -25,12 +25,24 @@ egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
 [lints]
 workspace = true
 
+# 只有 build.rs 用得到：把圖標嵌進 Windows 的 amo.exe
+[build-dependencies]
+winresource = "0.1.34"
+
 # Cargo 本身忽略 `package.metadata`，這段是給 cargo-bundle（打包 macOS .app）讀的
 [package.metadata.bundle]
 name = "Amo"
 identifier = "io.github.linyork.amo"
 category = "public.app-category.finance"
 short_description = "資產管理總覽"
+# 由 assets/icon/make_icon.py 產生；cargo-bundle 會轉成 macOS 的 .icns
+icon = [
+    "../../assets/icon/amo-32.png",
+    "../../assets/icon/amo-128.png",
+    "../../assets/icon/amo-256.png",
+    "../../assets/icon/amo-512.png",
+    "../../assets/icon/amo-512@2x.png",
+]
 
 [package.metadata.bundle.osx]
 minimum_system_version = "11.0"
