@@ -1,4 +1,4 @@
-﻿# amo — 資產管理總覽
+# amo — 資產管理總覽
 
 用 Rust（eframe／egui）寫的桌面程式，**唯讀**讀取 Google 試算表「資產管理」，顯示總覽、投資、收支三個頁面。支援 Windows、macOS。
 
@@ -9,31 +9,154 @@
 
 ## 專案結構
 
+### 整體分層
+
 ```
-crates/
-├─ core/     amo-core    純計算：資料模型＋所有計算規則，沒有任何 I/O    ≈ Laravel 的 Model＋Service
-├─ sheets/   amo-sheets  讀 Google Sheets API，解析成 core 的資料        ≈ Repository／API client
-└─ app/      amo         桌面程式：狀態管理與畫面                       ≈ Controller＋View
+amo/
+├─ crates/
+│  ├─ core/     amo-core    純計算：資料模型＋所有計算規則，沒有任何 I/O    ≈ Laravel 的 Model＋Service
+│  ├─ sheets/   amo-sheets  讀 Google Sheets API，解析成 core 的資料        ≈ Repository／API client
+│  └─ app/      amo         桌面程式：狀態管理與畫面                       ≈ Controller＋View
+├─ assets/fonts/            嵌進執行檔的中文字型（Noto Sans TC）
+├─ docs/                    使用說明（service account 設定）
+├─ .github/                 CI
+├─ Cargo.toml               workspace 設定、共用 lint、release 最佳化
+├─ rust-toolchain.toml      固定 Rust 版本
+└─ PLAN.md                  規格與分階段計畫
 ```
 
-app 裡面再分成：
+依賴方向：`app → sheets → core`，反過來不行。core 的 `Cargo.toml` 沒有網路或 UI 套件，所以「core 不碰 I/O」是編譯器保證的，不只是約定。
+
+`-p` 參數後面接的是 **crate 名稱**（`amo`、`amo-core`、`amo-sheets`），不是資料夾名稱。
+
+Rust 不像 Laravel 用 `Controllers/`、`Models/` 這種**技術分類**開資料夾，而是：
+- **crate** 分層（上面三個），依賴方向由 `Cargo.toml` 強制
+- crate 裡面用**模組**依功能分，大的模組再拆子模組
+- 模組寫法用 `foo.rs`＋`foo/` 資料夾：`foo.rs` 宣告子模組（`mod bar;`）並說明分工，子模組放在 `foo/bar.rs`
+
+### core（amo-core）
+
+```
+crates/core/
+├─ src/
+│  ├─ lib.rs              模組宣告
+│  ├─ model.rs            資料模型：Portfolio、Holding、Allocation、Transaction…
+│  ├─ month.rs            YearMonth：「2026 年 11 月」這種月份值
+│  ├─ trend.rs            總資產走勢：每日序列、期間變化、回撤
+│  ├─ allocation.rs       投資：配置差距、再平衡、持倉列
+│  ├─ health.rs           資料健康檢查（快照、消費太久沒更新）
+│  ├─ cashflow.rs         收支：宣告子模組並重新匯出（pub use）
+│  ├─ cashflow/
+│  │  ├─ monthly.rs       每月合計（缺的月份補 0）
+│  │  ├─ summary.rs       生活開銷摘要：近 12／3 月平均
+│  │  ├─ reserve.rs       可撐月數、準備金
+│  │  └─ categories.rs    支出分類：近 12 月 vs 前 12 月
+│  └─ test_util.rs        單元測試共用的小工具（只在測試時編譯）
+└─ tests/                 整合測試
+   ├─ common/mod.rs       整合測試共用的小工具
+   ├─ spending_to_rebalance.rs   消費紀錄 → 摘要 → 準備金 → 再平衡，一路串起來
+   └─ asset_history.rs    快照 → 每日序列 → 期間變化 → 回撤 → 健康檢查
+```
+
+### sheets（amo-sheets）
+
+```
+crates/sheets/
+├─ src/
+│  ├─ lib.rs              模組宣告、對外匯出
+│  ├─ config.rs           本機設定檔 config.toml 的讀寫與檢查
+│  ├─ auth.rs             service account：讀金鑰 → 簽 JWT → 換 access token
+│  ├─ client.rs           呼叫 batchGet（唯一連網路的地方）
+│  ├─ error.rs            這個 crate 的所有錯誤
+│  ├─ cell.rs             一格儲存格，以及分頁的唯讀檢視 Grid
+│  ├─ parse.rs            batchGet 的 JSON → core 的資料（不碰網路）
+│  └─ parse/
+│     ├─ chart.rs         「圖表」分頁：總覽數字、配置表、持倉
+│     ├─ snapshot.rs      「每日快照」分頁：總資產走勢
+│     └─ expense.rs       「消費」分頁：消費紀錄
+├─ tests/
+│  ├─ parse_batch_get.rs  用假的 API 回應測整段解析
+│  └─ fixtures/           假的 batchGet JSON（數字都是編的）
+└─ examples/fetch.rs      實際連一次 Google，確認設定正確（cargo run -p amo-sheets --example fetch）
+```
+
+### app（amo）
 
 ```
 crates/app/
 ├─ src/
-│  ├─ main.rs    執行檔入口，只呼叫 amo::run()
-│  ├─ lib.rs     模組宣告、公開 API
-│  ├─ app.rs     AmoApp：狀態與狀態轉換（app/shell.rs：側欄、內容區、警示）
-│  ├─ tab.rs     三個分頁
-│  ├─ data/      背景抓取、本機快取、資料進來時先算好的衍生值
-│  ├─ ui/        外觀、RWD 版面、數字格式、共用元件
-│  └─ pages/     各頁畫面（大的頁面再分子模組，例如 invest/holdings.rs）
-└─ tests/        預覽截圖（整合測試，只用公開 API）
+│  ├─ main.rs             執行檔入口，只呼叫 amo::run()
+│  ├─ lib.rs              模組宣告、公開 API、run()（開視窗）
+│  ├─ app.rs              AmoApp：狀態、啟動流程、狀態轉換               ≈ Controller
+│  ├─ app/shell.rs        外框畫面：側欄／上方列、內容區置中、警示
+│  ├─ tab.rs              三個分頁（總覽、投資、收支）
+│  ├─ data.rs             資料層                                         ≈ Repository＋快取
+│  ├─ data/
+│  │  ├─ fetch.rs         在背景 thread 抓資料，不卡住畫面
+│  │  ├─ cache.rs         本機快取：下次啟動先顯示上次的資料
+│  │  └─ loaded.rs        畫面用的資料（Loaded）＋進來時先算好的衍生值（Derived）
+│  ├─ ui.rs               跨頁共用的 UI 基礎                              ≈ Blade components＋CSS
+│  ├─ ui/
+│  │  ├─ theme.rs         顏色（亮／暗）、間距、字級、漲紅跌綠
+│  │  ├─ fonts.rs         嵌入中文字型
+│  │  ├─ layout.rs        RWD：依視窗寬度決定版面
+│  │  ├─ format.rs        金額、百分比格式；隱藏金額、展示模式
+│  │  ├─ widgets.rs       卡片、表格、開關等共用元件（UiExt）
+│  │  └─ chart.rs         走勢圖共用的座標軸與提示
+│  ├─ pages.rs            各頁畫面                                        ≈ View
+│  └─ pages/
+│     ├─ header.rs        頁面標題下方的摘要
+│     ├─ reserve.rs       準備金月數選擇器（投資、收支共用）
+│     ├─ overview.rs      總覽頁
+│     ├─ invest.rs        投資頁
+│     ├─ invest/
+│     │  ├─ allocations.rs   配置：當前 vs 期望
+│     │  ├─ rebalance.rs     再平衡試算
+│     │  └─ holdings.rs      持倉明細（排序、依寬度增減欄位）
+│     ├─ cashflow.rs      收支頁（摘要、準備金）
+│     ├─ cashflow/
+│     │  ├─ monthly.rs       每月堆疊長條圖
+│     │  ├─ categories.rs    支出分類（表格、排版）
+│     │  └─ categories/
+│     │     ├─ state.rs      下鑽狀態與子分類快取
+│     │     └─ donut.rs      圓環圖的切塊、幾何與繪製
+│     ├─ settings.rs      設定頁（顯示選項、連線表單的畫面）
+│     └─ settings/form.rs 表單的資料與檢查（網址 → Sheet ID 等）
+└─ tests/
+   ├─ preview.rs          預覽截圖：用假資料把每一頁畫成 PNG
+   └─ common/
+      ├─ mod.rs
+      └─ fixtures.rs      假資料（固定公式產生，每次畫面都一樣）
 ```
+
+app 拆成 **lib＋bin**：程式都在 lib，`main.rs` 只負責啟動。這樣 `tests/` 的整合測試才能 `use amo::…`（整合測試只看得到 lib）。
 
 每個檔案開頭的 `//!` 說明它負責什麼。`cargo doc --open --no-deps --document-private-items -p amo` 可以把這些註解看成一份網頁文件（app 的模組都是私有的，所以要加 `--document-private-items`）。
 
-依賴方向：`app → sheets → core`。`-p` 參數後面接的是 **crate 名稱**（`amo`、`amo-core`、`amo-sheets`），不是資料夾名稱。
+### 測試放在哪裡
+
+Rust 有兩種測試，放的位置不同：
+
+| | 單元測試 | 整合測試 |
+|---|---|---|
+| 位置 | 和程式碼同一個檔案，最下面的 `#[cfg(test)] mod tests { … }` | crate 的 `tests/` 資料夾，每個 `.rs` 是一支獨立的測試程式 |
+| 看得到 | 這個模組的私有函式（`use super::*;`） | 只有 crate 公開（`pub`）的 API，和外部使用者一樣 |
+| 用來測 | 單一函式的規則與邊界情況 | 多個模組串起來的完整流程 |
+| 類比 | Jest 的 `foo.test.ts`、PHPUnit 的 Unit test | Laravel 的 Feature test |
+
+為什麼單元測試和程式碼寫在同一個檔案？因為它要測私有函式（例如 `extract_id`、`slice_angles`）。Rust 的私有只開放給同一個模組，放在外面就看不到。`#[cfg(test)]` 讓這段只在 `cargo test` 時編譯，發行版裡沒有。
+
+| crate | 單元測試 | 整合測試（`tests/`） | 測試資料 |
+|---|---|---|---|
+| core | 51 個，分散在各計算模組；共用工具在 `src/test_util.rs` | 10 個：`spending_to_rebalance`、`asset_history` | 程式裡直接寫的假數字 |
+| sheets | 38 個：設定檔檢查、認證、儲存格轉型、三個分頁的解析 | 3 個：`parse_batch_get` | `tests/fixtures/batch_get.json` |
+| app | 78 個：格式、RWD、排序、圓環幾何、快取、表單檢查等**不需要畫面**的邏輯 | 1 個：`preview`（預設略過，要 GPU） | `tests/common/fixtures.rs` |
+
+幾個約定：
+- **畫面程式碼裡的計算抽成純函式**再測（例如配置條的位置 `bar_geometry`、圓環的 `hit_test`），不需要真的開視窗。
+- 畫面本身靠預覽截圖（見下方「畫面預覽截圖」）與實際操作驗證。
+- `tests/common/` 放整合測試共用的程式碼。用資料夾而不是 `common.rs`：cargo 會把 `tests/` 底下每個 `.rs` 當成一支測試程式，子資料夾裡的則不會。
+- 🔒 測試資料一律是編的，不放真實的 Sheet ID 或金額。
 
 ---
 
