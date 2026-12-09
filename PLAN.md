@@ -34,7 +34,7 @@
 │  ├─ core/                # 純邏輯：資料模型＋所有計算，不碰網路、不碰 UI
 │  ├─ sheets/              # Google Sheets API 讀取 → core 的 struct
 │  └─ app/                 # eframe 桌面程式
-└─ .github/workflows/release.yml
+└─ .github/workflows/       # ci.yml（每次 push 檢查）、release.yml（推 tag 發行）
 ```
 
 依賴方向：`app → sheets → core`，`app → core`。**core 不依賴任何 I/O**，方便寫單元測試。
@@ -142,7 +142,15 @@
 ## 8. 跨平台建置
 
 - 開發在 Windows 上進行。
-- `.github/workflows/release.yml`：matrix 設 `windows-latest`、`macos-latest`。push tag 時各自 `cargo build --release`，產物上傳成 release assets。
+- `.github/workflows/ci.yml`：每次 push 時在 `windows-latest`、`macos-latest` 各跑 `fmt --check`、`clippy --all-targets -D warnings`、`test`（都加 `--locked`）。不需要任何 secret。
+- `.github/workflows/release.yml`：推 `v*` tag 時觸發。流程是 version → windows／macos → publish：
+  - version：tag 必須等於 `v` + `Cargo.toml` 的版本，不一致就停。
+  - windows：`cargo build --release` → `amo-windows-x64.zip`。
+  - macos：`cargo bundle --release` → `Amo.app` → 用 `ditto` 壓成 `amo-macos-arm64.zip`。
+  - publish：兩個都成功才用 `gh release create` 建立 Release。只有這個 job 有 `contents: write`。
+- 發新版的步驟：改 workspace `Cargo.toml` 的 `version` → commit → `git tag v0.x.y` → `git push origin v0.x.y`。
+- release profile：`lto = true`、`codegen-units = 1`、`strip = true`。`cargo run` 的 dev profile 不受影響。
+- cargo-bundle 的設定在 `crates/app/Cargo.toml` 的 `[package.metadata.bundle]`（0.12 起，macOS 專屬欄位放在 `bundle.osx` 子表格）。
 - macOS 用 `cargo-bundle` 包成 `.app`。不做 Apple 簽章／公證，自用時第一次開啟用右鍵「打開」。
 - 先只出 Apple Silicon（aarch64）版本；需要的話再加 x86_64 或 universal binary。
 
