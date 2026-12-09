@@ -1,4 +1,4 @@
-# amo — 資產管理總覽
+﻿# amo — 資產管理總覽
 
 用 Rust（eframe／egui）寫的桌面程式，**唯讀**讀取 Google 試算表「資產管理」，顯示總覽、投資、收支三個頁面。支援 Windows、macOS。
 
@@ -11,10 +11,27 @@
 
 ```
 crates/
-├─ core/     amo-core    純計算：資料模型＋所有計算規則，沒有任何 I/O
-├─ sheets/   amo-sheets  讀 Google Sheets API，解析成 core 的資料
-└─ app/      amo         桌面程式（執行檔）
+├─ core/     amo-core    純計算：資料模型＋所有計算規則，沒有任何 I/O    ≈ Laravel 的 Model＋Service
+├─ sheets/   amo-sheets  讀 Google Sheets API，解析成 core 的資料        ≈ Repository／API client
+└─ app/      amo         桌面程式：狀態管理與畫面                       ≈ Controller＋View
 ```
+
+app 裡面再分成：
+
+```
+crates/app/
+├─ src/
+│  ├─ main.rs    執行檔入口，只呼叫 amo::run()
+│  ├─ lib.rs     模組宣告、公開 API
+│  ├─ app.rs     AmoApp：狀態與狀態轉換（app/shell.rs：側欄、內容區、警示）
+│  ├─ tab.rs     三個分頁
+│  ├─ data/      背景抓取、本機快取、資料進來時先算好的衍生值
+│  ├─ ui/        外觀、RWD 版面、數字格式、共用元件
+│  └─ pages/     各頁畫面（大的頁面再分子模組，例如 invest/holdings.rs）
+└─ tests/        預覽截圖（整合測試，只用公開 API）
+```
+
+每個檔案開頭的 `//!` 說明它負責什麼。`cargo doc --open --no-deps --document-private-items -p amo` 可以把這些註解看成一份網頁文件（app 的模組都是私有的，所以要加 `--document-private-items`）。
 
 依賴方向：`app → sheets → core`。`-p` 參數後面接的是 **crate 名稱**（`amo`、`amo-core`、`amo-sheets`），不是資料夾名稱。
 
@@ -118,7 +135,7 @@ cargo test --workspace
 | `-p amo-core` | 只跑某一個 crate 的測試 |
 | `cargo test 名稱` | 只跑**名稱包含這段文字**的測試，例如 `cargo test -p amo layout` |
 | `--test spending_to_rebalance` | 只跑某一個整合測試檔（`tests/spending_to_rebalance.rs`） |
-| `--lib` | 只跑單元測試，不跑整合測試。只適用 `amo-core`、`amo-sheets`；app 是執行檔、沒有 lib，要改用 `--bin amo` |
+| `--lib` | 只跑單元測試（`src/` 裡的 `#[cfg(test)]`），不跑 `tests/` 的整合測試 |
 | `-q` | 安靜模式：不列出每個測試，只印結果 |
 | `--locked` | `Cargo.lock` 需要更新時直接失敗，確保用的是鎖定的依賴版本。CI 用這個 |
 | `-- --list` | 只列出有哪些測試，不執行 |
@@ -135,7 +152,7 @@ error: test failed, to rerun pass `-p amo-core --test spending_to_rebalance`
 ### 畫面預覽截圖
 
 ```powershell
-cargo test -p amo preview -- --ignored
+cargo test -p amo --test preview -- --ignored
 ```
 
 用**假資料**把每一頁畫成 PNG，存在 `target\preview\`（不進 git）。不需要設定檔或網路，適合改 UI 時快速看結果。
