@@ -11,7 +11,8 @@ pub struct State {
     ///
     /// 存 `String`（擁有）而不是 `&str`（借用 `Loaded` 裡的名稱）：State 是 `AmoApp` 的欄位，
     /// 如果它借用 `Loaded`，`AmoApp` 就得帶生命週期參數，而且 `Loaded` 和它在同一個 struct 裡
-    /// → 又是 P3a 的自我參照。點一下複製一個幾個字的名稱，是最簡單也正確的做法。
+    /// → 自我參照（struct 的欄位借用同一個 struct 的另一個欄位），Rust 不允許。
+    /// 點一下複製一個幾個字的名稱，是最簡單也正確的做法。
     pub(super) drill: Option<String>,
     cache: Option<SubCache>,
 }

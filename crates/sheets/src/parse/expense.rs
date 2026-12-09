@@ -5,11 +5,13 @@ use amo_core::model::{Transaction, TxKind};
 use crate::cell::Grid;
 use crate::error::SheetsError;
 
+/// 分頁名稱（也用在錯誤訊息）
 pub const SHEET: &str = "消費";
 
-/// 目前只處理新台幣；其他幣別略過並計數，留給 P8 的資料健康檢查提醒。
+/// 目前只處理新台幣；其他幣別略過並計數，收支頁會提醒略過了幾筆。
 const HOME_CURRENCY: &str = "TWD";
 
+/// 「消費」分頁的解析結果。
 #[derive(Debug)]
 pub struct Expenses {
     pub transactions: Vec<Transaction>,
@@ -28,6 +30,7 @@ fn kind_of(analysis: &str) -> Option<TxKind> {
     }
 }
 
+/// 依表頭名稱找欄位，逐列歸類。分析類型不在清單內的列直接略過。
 pub fn parse(grid: Grid<'_>) -> Result<Expenses, SheetsError> {
     let date = grid.find_column("日期")?;
     let amount = grid.find_column("金額")?;

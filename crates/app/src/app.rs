@@ -200,7 +200,7 @@ impl eframe::App for AmoApp {
         }
     }
 
-    /// 每一幀都會被呼叫：重新描述整個畫面（immediate mode）。實際內容在 [`shell`]。
+    /// 每一幀都會被呼叫：重新描述整個畫面（immediate mode）。實際內容在 `shell` 子模組。
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.draw(ui);
     }

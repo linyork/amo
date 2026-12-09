@@ -39,6 +39,7 @@ impl Breakpoint {
         Self::from_width(window_width - sidebar_width)
     }
 
+    /// 窄視窗：側欄收成上方一列、部分區塊改成上下排。
     pub fn is_compact(self) -> bool {
         self == Breakpoint::Compact
     }

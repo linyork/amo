@@ -8,8 +8,10 @@ use amo_core::model::AssetPoint;
 use crate::cell::Grid;
 use crate::error::SheetsError;
 
+/// 分頁名稱（也用在錯誤訊息）
 pub const SHEET: &str = "每日快照";
 
+/// 取出每一筆「總資產」，依原本的順序。
 pub fn parse(grid: Grid<'_>) -> Result<Vec<AssetPoint>, SheetsError> {
     // 依表頭名稱找欄位：試算表以後插欄也不會壞
     let date = grid.find_column("日期")?;

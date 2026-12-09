@@ -28,6 +28,7 @@ pub struct Fetched {
     pub cache_error: Option<String>,
 }
 
+/// 背景 thread 傳回來的結果：成功的資料，或 sheets 的錯誤。
 pub type FetchResult = Result<Fetched, SheetsError>;
 
 /// 「抓最新資料」這件事的狀態。畫面上的資料另外放（`AmoApp::data`），
@@ -44,10 +45,12 @@ pub enum FetchState {
 }
 
 impl FetchState {
+    /// 正在背景抓（畫面顯示轉圈、停用「重新整理」）。
     pub fn is_loading(&self) -> bool {
         matches!(self, FetchState::Loading(_))
     }
 
+    /// 沒有可用的設定檔，要打開設定畫面。
     pub fn needs_config(&self) -> bool {
         matches!(self, FetchState::NeedsConfig(_))
     }

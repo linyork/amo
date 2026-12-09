@@ -12,6 +12,8 @@ use crate::ui::widgets::{
     self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_cell, number_cell, number_column,
 };
 
+/// 再平衡卡片：準備金月數按鈕＋每個類別的現值、目標值、要調整多少。
+///
 /// 投資頁的準備金也用投資的 money 顯示（展示模式時一起 ×0.1），
 /// 這樣「各類價值 − 準備金 = 可配置總額」在畫面上加減起來還是對的。
 pub(super) fn show(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32, money: Money) {

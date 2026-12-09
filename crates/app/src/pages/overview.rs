@@ -22,6 +22,7 @@ pub struct State {
     pub period: Period,
 }
 
+/// 畫總覽頁：數字卡片、總資產走勢（可切期間）、回撤。
 pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
     kpi_cards(ui, loaded, money);
     ui.add_space(space::MD);

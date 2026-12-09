@@ -55,10 +55,12 @@ impl Money {
         factor: 1.0,
     };
 
+    /// 金額，例如 `1,234,567`；隱藏時是 `***`。
     pub fn amount(self, value: f64) -> String {
         self.show(value, amount)
     }
 
+    /// 帶正負號的金額，例如 `+12,000`；隱藏時是 `***`。
     pub fn signed_amount(self, value: f64) -> String {
         self.show(value, signed_amount)
     }
@@ -236,7 +238,7 @@ mod tests {
 
     #[test]
     fn available_cash_in_demo_is_scaled_as_a_whole() {
-        // 你選的 B：(現金 − 準備金) × 0.1，不是 現金 × 0.1 − 準備金
+        // 展示模式的規則：(現金 − 準備金) × 0.1，不是 現金 × 0.1 − 準備金
         let (cash, reserve) = (3_000_000.0, 360_000.0);
         let demo = Privacy {
             hide_amounts: false,

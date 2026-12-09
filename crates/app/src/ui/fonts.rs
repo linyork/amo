@@ -1,3 +1,5 @@
+//! 中文字型：把 Noto Sans TC 嵌進執行檔並註冊給 egui。egui 內建字型沒有中文字。
+
 use std::sync::Arc;
 
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily};

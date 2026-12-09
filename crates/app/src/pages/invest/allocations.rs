@@ -15,6 +15,7 @@ use crate::ui::widgets::{
 /// 配置條的高度（像素）；寬度跟著表格欄寬
 const BAR_HEIGHT: f32 = 10.0;
 
+/// 配置卡片：每個類別一列，橫條是當前占比、直線是期望占比。窄視窗不顯示「當前 → 期望」文字欄。
 pub(super) fn show(ui: &mut egui::Ui, loaded: &Loaded, bp: Breakpoint) {
     ui.section_header("配置", "當前 vs 期望");
     // 借用 Portfolio 的配置資料，每一幀現算（5 類，成本可忽略）

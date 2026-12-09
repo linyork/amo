@@ -52,6 +52,7 @@ pub fn default_path() -> Option<PathBuf> {
     ProjectDirs::from("", "", "amo").map(|dirs| dirs.cache_dir().join(CACHE_FILE))
 }
 
+/// 序列化成快取 JSON：帶版本號，借用 `data` 不複製。
 pub fn encode(fetched_at: DateTime<Utc>, data: &SheetData) -> anyhow::Result<String> {
     let file = CacheFileRef {
         version: CACHE_VERSION,
@@ -62,6 +63,7 @@ pub fn encode(fetched_at: DateTime<Utc>, data: &SheetData) -> anyhow::Result<Str
     Ok(serde_json::to_string(&file)?)
 }
 
+/// 解析快取 JSON。格式不對或版本不同都是錯誤（呼叫端會略過快取、重新抓）。
 pub fn decode(json: &str) -> anyhow::Result<Cached> {
     let file: CacheFile = serde_json::from_str(json).context("快取格式不對")?;
     if file.version != CACHE_VERSION {

@@ -31,6 +31,7 @@ pub struct Grid<'a> {
 }
 
 impl<'a> Grid<'a> {
+    /// `sheet` 是分頁名稱，只用在錯誤訊息裡（「圖表」第幾列）。
     pub fn new(sheet: &'static str, rows: &'a [Vec<Cell>]) -> Self {
         Self { sheet, rows }
     }

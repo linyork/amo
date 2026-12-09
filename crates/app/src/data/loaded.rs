@@ -44,6 +44,7 @@ pub struct Derived {
 }
 
 impl Derived {
+    /// 從原始資料一次算完。`today` 決定「本月」是哪個月。
     pub fn compute(portfolio: &Portfolio, today: NaiveDate) -> Self {
         let daily = daily_series(&portfolio.asset_history);
         let months = monthly_totals(&portfolio.transactions, today);
@@ -74,6 +75,9 @@ pub struct Loaded {
 }
 
 impl Loaded {
+    /// 包好一份畫面用的資料，並立刻算好衍生值。
+    ///
+    /// `from_cache`：這份資料來自本機快取（畫面上會標「（快取）」）。
     pub fn new(
         fetched_at: DateTime<Utc>,
         data: SheetData,
@@ -81,7 +85,8 @@ impl Loaded {
         today: NaiveDate,
     ) -> Self {
         // compute 只「借」data.portfolio 一下，算完就還；derived 裡沒有任何借用，
-        // 所以下一行可以把 data 整個搬進 Loaded（對照 P3a 自我參照的 E0505）。
+        // 所以下一行可以把 data 整個搬進 Loaded。如果 derived 借用了 data，
+        // 把 data 搬進 Loaded 會讓那個借用失效，編譯器會報 E0505（借用中不能搬走）。
         let derived = Derived::compute(&data.portfolio, today);
         Loaded {
             fetched_at,

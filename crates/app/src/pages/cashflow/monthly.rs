@@ -68,7 +68,7 @@ fn bar(x: usize, value: f64, color: Color32, partial: bool, name: String) -> Bar
 /// 滑鼠移到長條上的提示：Bar 的 name 已經寫好「2026-11 生活支出」，這裡只補金額。
 ///
 /// `element_formatter` 要的是 `Box<dyn Fn(&Bar, &BarChart) -> String>`，沒標生命週期 = `'static`。
-/// P6a 時這裡是一般函式 `bar_label`；現在要帶著 `money`，就得是閉包，而且要 `move`：
+/// 提示文字要用到 `money`（隱藏金額時顯示 ***），所以得是閉包，而且要 `move`：
 /// `money` 是 `Copy`，move 進去的是一份複製品，閉包不借用任何區域變數，所以符合 `'static`。
 type BarFormatter = Box<dyn Fn(&Bar, &BarChart) -> String>;
 
@@ -76,6 +76,7 @@ fn bar_label(money: Money) -> BarFormatter {
     Box::new(move |bar, _| format!("{}\n{}", bar.name, money.amount(bar.value)))
 }
 
+/// 每月支出卡片：堆疊長條圖（生活＋一次性）和近 12 月平均的虛線。
 pub(super) fn show(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
     let d = &loaded.derived;
     ui.horizontal(|ui| {

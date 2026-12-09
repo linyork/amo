@@ -14,6 +14,7 @@ use crate::ui::theme::{self, palette, space, text};
 pub const ROW_HEIGHT: f32 = 28.0;
 pub const HEADER_HEIGHT: f32 = 30.0;
 
+/// 共用元件，寫成 `egui::Ui` 的方法：`ui.card(…)`、`ui.note(…)`（原理見檔案開頭）。
 pub trait UiExt {
     /// 一張卡片（撐滿可用寬度），回傳內容閉包的回傳值。
     fn card<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R;

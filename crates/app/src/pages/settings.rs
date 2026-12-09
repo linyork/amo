@@ -63,6 +63,7 @@ pub fn display(ui: &mut egui::Ui, privacy: &mut Privacy) {
     );
 }
 
+/// 試算表連線表單。按「儲存並重新整理」會先檢查，失敗就把原因顯示在表單下方。
 pub fn show(ui: &mut egui::Ui, form: &mut Form) -> Option<Outcome> {
     let mut outcome = None;
     ui.section_header("Google 試算表連線", "");

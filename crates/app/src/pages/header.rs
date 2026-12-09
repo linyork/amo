@@ -12,14 +12,17 @@ use crate::ui::theme;
 /// 摘要要用的數字。和畫面分開，才能不靠 egui 寫測試。
 #[derive(Debug)]
 pub struct Headline<'a> {
+    /// 總資產
     pub total_assets: f64,
     /// 近 1 月變化率；快照不夠算不出來時是 `None`
     pub month_change: Option<f64>,
-    /// 借用 `Loaded` 裡的配置資料，每一幀現算（見 derived.rs 對自我參照的說明）
+    /// 借用 `Loaded` 裡的配置資料，每一幀現算（為什麼不預先算好，見 `data/loaded.rs` 開頭的說明）
     pub largest_gap: Option<AllocationGap<'a>>,
+    /// 現金可撐幾個月
     pub runway: Option<f64>,
 }
 
+/// 從資料算出摘要要顯示的數字。
 pub fn headline(loaded: &Loaded) -> Headline<'_> {
     let portfolio = &loaded.data.portfolio;
     Headline {
@@ -31,6 +34,7 @@ pub fn headline(loaded: &Loaded) -> Headline<'_> {
     }
 }
 
+/// 頁面標題下方的一行摘要：總資產、近 1 月變化、最大配置偏離、可撐月數。
 pub fn show(ui: &mut egui::Ui, loaded: &Loaded, money: Money) {
     let h = headline(loaded);
     let neutral = ui.visuals().text_color();

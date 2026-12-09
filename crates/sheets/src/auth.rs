@@ -111,6 +111,7 @@ fn sign_assertion(key: &ServiceAccountKey, now: u64) -> Result<String, SheetsErr
 pub struct AccessToken(String);
 
 impl AccessToken {
+    /// 放進 `Authorization: Bearer …` 標頭用。不實作 `Display`／`Debug`，避免不小心印進 log。
     pub fn as_str(&self) -> &str {
         &self.0
     }

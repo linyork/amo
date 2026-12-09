@@ -2,8 +2,8 @@
 //!
 //! | 子模組 | 負責 |
 //! |---|---|
-//! | [`monthly`] | 每月堆疊長條圖 |
-//! | [`categories`] | 支出分類：圓環圖＋表格，可下鑽 |
+//! | `monthly` | 每月堆疊長條圖 |
+//! | `categories` | 支出分類：圓環圖＋表格，可下鑽 |
 //!
 //! 摘要和準備金比較短，直接寫在這個檔案。
 
@@ -128,7 +128,7 @@ fn reserve_section(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32,
             ui.end_row();
 
             ui.note("可動用現金");
-            // 展示模式（你選的 B）：可動用現金 = (現金 − 準備金) × 0.1，整個結果一起縮小。
+            // 展示模式：可動用現金 = (現金 − 準備金) × 0.1，整個結果一起縮小。
             // 這時「縮小後的現金 − 真實的準備金」不等於畫面上的可動用現金，所以不列算式的數字
             let text = if privacy.demo {
                 format!("{}（(現金 − 準備金) × 0.1）", cash.amount(r.available_cash))

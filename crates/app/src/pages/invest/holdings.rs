@@ -42,6 +42,7 @@ impl SortColumn {
         SortColumn::NetChange,
     ];
 
+    /// 表頭文字
     pub fn label(self) -> &'static str {
         match self {
             SortColumn::Code => "代號",
@@ -203,6 +204,7 @@ pub fn sort_rows(rows: &mut [HoldingRow<'_>], sort: Sort) {
 
 // ── 畫面 ───────────────────────────────────────────────────
 
+/// 持倉明細卡片：點表頭排序；依卡片寬度決定顯示哪些欄位（見 `Density`）。
 pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort, money: Money) {
     ui.section_header("持倉明細", "點欄位標題排序");
     // 借用 holdings 算出占股票比；7 檔，每一幀重排也不到一微秒

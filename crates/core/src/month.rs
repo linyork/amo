@@ -13,16 +13,19 @@ use chrono::{Datelike, NaiveDate};
 pub struct YearMonth(i32);
 
 impl YearMonth {
+    /// `YearMonth::new(2026, 11)` = 2026 年 11 月。`month` 必須是 1～12。
     pub fn new(year: i32, month: u32) -> Self {
         // month 是 1..=12；超出範圍是呼叫端的程式錯誤，debug 時直接抓出來
         debug_assert!((1..=12).contains(&month), "月份應為 1~12，收到 {month}");
         Self(year * 12 + month as i32 - 1)
     }
 
+    /// 某一天所在的月份。
     pub fn from_date(date: NaiveDate) -> Self {
         Self::new(date.year(), date.month())
     }
 
+    /// 西元年
     pub fn year(self) -> i32 {
         self.0.div_euclid(12)
     }
@@ -33,6 +36,7 @@ impl YearMonth {
         self.0.rem_euclid(12) as u32 + 1
     }
 
+    /// 下個月：`2026-12`.next() == `2027-01`
     pub fn next(self) -> Self {
         Self(self.0 + 1)
     }

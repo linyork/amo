@@ -2,8 +2,8 @@
 //!
 //! | 子模組 | 負責 |
 //! |---|---|
-//! | [`state`] | 下鑽到哪個分類；子分類的計算結果快取 |
-//! | [`donut`] | 圓環圖的切塊、幾何與繪製 |
+//! | `state` | 下鑽到哪個分類；子分類的計算結果快取 |
+//! | `donut` | 圓環圖的切塊、幾何與繪製 |
 //!
 //! 第一層（依分類）在 `Derived`（`data::loaded`） 裡已經算好；子分類要等使用者點了才算，
 //! 結果快取在 [`State`] 裡，換分類、資料更新、跨過午夜才重算。
@@ -26,6 +26,9 @@ use crate::ui::widgets::{
     self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_cell, number_cell, number_column,
 };
 
+/// 支出分類卡片：標題（下鑽時有「← 全部分類」）、圓環圖、表格。
+///
+/// 寬視窗圓環在左、表格在右；窄視窗改成上下排。
 pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money, bp: Breakpoint) {
     // 先決定要不要返回／下鑽，最後才改 state：畫面這一幀借用 state 時不能同時改它
     let mut action: Option<Action> = None;

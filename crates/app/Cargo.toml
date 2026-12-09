@@ -19,7 +19,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 
 [dev-dependencies]
-# 只在 `cargo test` 時編譯：用假資料把畫面畫成 PNG（src/preview.rs），不影響發行版
+# 只在 `cargo test` 時編譯：用假資料把畫面畫成 PNG（tests/preview.rs），不影響發行版
 egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
 
 [lints]

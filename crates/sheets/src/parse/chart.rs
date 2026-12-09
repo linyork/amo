@@ -16,6 +16,7 @@ use amo_core::model::{Allocation, Holding, Summary};
 use crate::cell::Grid;
 use crate::error::SheetsError;
 
+/// 分頁名稱（也用在錯誤訊息）
 pub const SHEET: &str = "圖表";
 
 const HOLDINGS_ANCHOR: &str = "代號";
@@ -30,6 +31,7 @@ pub struct Chart {
     pub holdings: Vec<Holding>,
 }
 
+/// 依錨點（「代號」「定義」）找出三個區塊並解析。找不到錨點或必填欄位是錯誤。
 pub fn parse(grid: Grid<'_>) -> Result<Chart, SheetsError> {
     let holdings_header = grid.find_row(0, HOLDINGS_ANCHOR)?;
     Ok(Chart {

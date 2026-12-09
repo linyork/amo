@@ -30,6 +30,7 @@ pub enum Period {
 }
 
 impl Period {
+    /// 按鈕的顯示順序
     pub const ALL: [Period; 4] = [
         Period::OneMonth,
         Period::ThreeMonths,
@@ -37,6 +38,7 @@ impl Period {
         Period::All,
     ];
 
+    /// 按鈕上的文字
     pub fn label(self) -> &'static str {
         match self {
             Period::OneMonth => "1 月",

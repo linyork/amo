@@ -2,9 +2,9 @@
 //!
 //! | 子模組 | 卡片 |
 //! |---|---|
-//! | [`allocations`] | 配置：當前 vs 期望 |
-//! | [`rebalance`] | 再平衡試算（扣掉準備金後） |
-//! | [`holdings`] | 持倉明細：可排序，依寬度增減欄位 |
+//! | `allocations` | 配置：當前 vs 期望 |
+//! | `rebalance` | 再平衡試算（扣掉準備金後） |
+//! | `holdings` | 持倉明細：可排序，依寬度增減欄位 |
 
 mod allocations;
 mod holdings;
@@ -25,6 +25,7 @@ pub struct State {
     pub sort: holdings::Sort,
 }
 
+/// 畫投資頁。`reserve_months` 借用 `AmoApp` 的值，和收支頁共用。
 pub fn show(
     ui: &mut egui::Ui,
     loaded: &Loaded,

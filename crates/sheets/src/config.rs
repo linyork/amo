@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::SheetsError;
 
+/// 設定檔的檔名，放在 [`config_dir`] 底下。
 pub const CONFIG_FILE: &str = "config.toml";
 
+/// 連到試算表需要的兩個值。🔒 只存在本機的設定檔，不進 git。
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Config {
     /// 「資產管理」試算表的 ID
@@ -60,6 +62,7 @@ impl Config {
         Self::load(&path)
     }
 
+    /// 從指定路徑讀取。檔案不存在是 [`SheetsError::ConfigNotFound`]（app 會打開設定畫面）。
     pub fn load(path: &Path) -> Result<Self, SheetsError> {
         if !path.exists() {
             return Err(SheetsError::ConfigNotFound(path.to_path_buf()));
@@ -71,6 +74,7 @@ impl Config {
         Self::from_toml(&text)
     }
 
+    /// 解析 TOML 文字，並做和 [`Config::new`] 一樣的檢查。
     pub fn from_toml(text: &str) -> Result<Self, SheetsError> {
         let config: Config = toml::from_str(text)?;
         Self::new(&config.spreadsheet_id, config.service_account_key)
