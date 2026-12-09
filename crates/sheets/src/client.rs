@@ -11,7 +11,7 @@ use serde::Deserialize;
 use crate::auth::{self, AccessToken};
 use crate::config::Config;
 use crate::error::SheetsError;
-use crate::{RANGES, SheetData, parse_batch_get};
+use crate::parse::{RANGES, SheetData, parse_batch_get};
 
 const SHEETS_API: &str = "https://sheets.googleapis.com/v4/spreadsheets";
 const TIMEOUT: Duration = Duration::from_secs(30);
