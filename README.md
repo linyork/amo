@@ -18,6 +18,7 @@ amo/
 │  ├─ sheets/   amo-sheets  讀 Google Sheets API，解析成 core 的資料        ≈ Repository／API client
 │  └─ app/      amo         桌面程式：狀態管理與畫面                       ≈ Controller＋View
 ├─ assets/fonts/            嵌進執行檔的中文字型（Noto Sans TC）
+├─ assets/icon/             app 圖標與產生它的腳本（make_icon.py）
 ├─ docs/                    使用說明（service account 設定）
 ├─ .github/                 CI
 ├─ Cargo.toml               workspace 設定、共用 lint、release 最佳化
@@ -347,6 +348,24 @@ cargo llvm-cov --workspace --html --open
 | `cargo update` | 在 `Cargo.toml` 允許的範圍內升級依賴，並更新 `Cargo.lock`（之後要重跑測試） |
 | `cargo clean` | 刪除整個 `target\` 資料夾（編譯產物、預覽、覆蓋率報表）。下次編譯會從頭來，比較久 |
 
+### app 圖標
+
+圖標由腳本產生，原稿就是程式碼（需要 Python 與 Pillow：`pip install pillow`）：
+
+```powershell
+python assets/icon/make_icon.py
+```
+
+會重新產生 `assets/icon/` 裡的 `amo.ico` 與各尺寸 PNG。改顏色或線條就改腳本再跑一次。這些檔案用在三個地方：
+
+| 檔案 | 用在 | 怎麼接上的 |
+|---|---|---|
+| `amo.ico` | Windows 檔案總管裡 `amo.exe` 的圖標 | `crates/app/build.rs` 在編譯時嵌進 exe（`winresource`，需要 Visual Studio Build Tools 附的 `rc.exe`） |
+| `amo-256.png` | 視窗左上角、工作列 | `ui::window_icon()` 用 `include_bytes!` 嵌進執行檔，啟動時設定 |
+| `amo-32.png` … `amo-512@2x.png` | macOS 的 `Amo.app` | `crates/app/Cargo.toml` 的 `[package.metadata.bundle] icon`，由 cargo-bundle 轉成 `.icns` |
+
+> `build.rs` 是**建置腳本**：cargo 編譯 app 之前先執行它，它本身不會進到執行檔裡。
+
 ---
 
 ## 提交前的檢查
@@ -369,7 +388,7 @@ GitHub Actions（`.github/workflows/ci.yml`）每次 push 會在 Windows 和 mac
 
 ## 發行新版
 
-1. 修改根目錄 `Cargo.toml` 的 `[workspace.package] version`，例如 `0.2.0`
+1. 修改根目錄 `Cargo.toml` 的 `[workspace.package] version`，例如 `0.2.0`（設定頁「關於」顯示的版本號、exe 的檔案版本都會跟著變）
 2. commit
 3. 打 tag 並推上去：
 
