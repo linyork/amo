@@ -79,7 +79,12 @@ fn preview_pages() {
         render(tab, WIDE, Theme::Light, &format!("{name}-light"));
         // 整頁：高度拉長，看得到捲動到下方的內容
         render(tab, FULL, Theme::Light, &format!("{name}-full"));
+        // RWD：中等寬度、窄視窗（都拉長看整頁）
+        render(tab, MEDIUM, Theme::Light, &format!("{name}-medium"));
+        render(tab, COMPACT, Theme::Light, &format!("{name}-compact"));
     }
+    // 大螢幕：內容最寬 1200，置中
+    render(Tab::Overview, HUGE, Theme::Light, "overview-huge");
 
     let mut settings = app(Tab::Overview);
     settings.settings = Some(views::settings::Form::default());
@@ -93,3 +98,8 @@ fn preview_pages() {
 }
 
 const FULL: Vec2 = Vec2::new(1280.0, 1900.0);
+/// 視窗 1000 寬 → 內容區 804，是 Medium
+const MEDIUM: Vec2 = Vec2::new(1000.0, 2000.0);
+/// 視窗 600 寬 → Compact：側欄收成上方一列
+const COMPACT: Vec2 = Vec2::new(600.0, 2400.0);
+const HUGE: Vec2 = Vec2::new(1800.0, 900.0);

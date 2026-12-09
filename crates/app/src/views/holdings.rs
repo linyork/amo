@@ -64,6 +64,36 @@ impl SortColumn {
         self.default_descending()
     }
 
+    /// 這個密度下要不要顯示這一欄。
+    ///
+    /// `match` 列出每一欄：之後新增欄位時，編譯器會逼你決定它在窄的時候要不要出現。
+    /// `Density` 有 derive `Ord`，所以可以寫 `density >= Density::Roomy`。
+    fn visible(self, density: Density) -> bool {
+        match self {
+            SortColumn::Code
+            | SortColumn::Name
+            | SortColumn::Value
+            | SortColumn::Change
+            | SortColumn::NetChange => true,
+            SortColumn::Cost => density >= Density::Narrow,
+            SortColumn::Weight => density >= Density::Roomy,
+            SortColumn::Shares => density == Density::Full,
+        }
+    }
+
+    /// 欄寬
+    fn width(self, density: Density) -> Column {
+        match self {
+            SortColumn::Code => Column::auto().at_least(64.0),
+            // 名稱欄吃掉剩下的寬度，整張表撐滿卡片，數字欄靠右
+            SortColumn::Name => Column::remainder().at_least(80.0).clip(true),
+            // 市值欄：數字＋小橫條；最窄時不畫橫條
+            SortColumn::Value if density == Density::Minimal => number_column(90.0),
+            SortColumn::Value => number_column(170.0),
+            _ => number_column(76.0),
+        }
+    }
+
     /// 這一欄怎麼比較兩列（升冪）。
     ///
     /// `f64` 沒有實作 `Ord`（因為 NaN 和誰比都不成立），所以不能用 `cmp`，
@@ -80,6 +110,37 @@ impl SortColumn {
             SortColumn::Weight => a.weight.total_cmp(&b.weight),
             SortColumn::Change => x.change_rate.total_cmp(&y.change_rate),
             SortColumn::NetChange => x.net_change_rate.total_cmp(&y.net_change_rate),
+        }
+    }
+}
+
+/// 持倉表的疏密程度：看的是**表格自己能用多寬**，不是視窗的斷點。
+///
+/// 同樣是 Medium，視窗 1000 寬時卡片裡只剩約 690，1280 寬時有 970；
+/// 用斷點決定的話，前者 7 欄會擠出卡片外。所以表格依自己的寬度決定（像 CSS 的 container query）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Density {
+    /// 代號、名稱、市值（不畫橫條）、幅度、淨幅度
+    Minimal,
+    /// 再加成本
+    Narrow,
+    /// 再加占股票比
+    Roomy,
+    /// 8 欄全部
+    Full,
+}
+
+impl Density {
+    /// 門檻＝那一級所有欄位的最小寬度加總，再留一點間距
+    fn from_width(width: f32) -> Self {
+        if width >= 800.0 {
+            Density::Full
+        } else if width >= 720.0 {
+            Density::Roomy
+        } else if width >= 560.0 {
+            Density::Narrow
+        } else {
+            Density::Minimal
         }
     }
 }
@@ -153,19 +214,29 @@ pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort, money: Mon
     // 表頭點了哪一欄：先記下來，表格畫完（sort 的借用結束）才改
     let mut clicked = None;
 
+    // 這個寬度要顯示哪幾欄。表頭和每一列都照這份清單畫，不會一邊藏了另一邊忘記藏
+    // 減掉外框的內距，才是表格本身能用的寬度
+    let density = Density::from_width(ui.available_width() - 2.0 * space::SM);
+    let visible: Vec<SortColumn> = SortColumn::ALL
+        .into_iter()
+        .filter(|column| column.visible(density))
+        .collect();
+    let cell = Cell {
+        money,
+        max_value,
+        neutral,
+        value_bar: density > Density::Minimal,
+    };
+
     // 外框裡面整張表；`framed_table` 回傳的是閉包的回傳值，這裡用不到
     framed_table(ui, |ui| {
-        widgets::table(ui)
-            .id_salt("holdings")
-            .column(Column::auto().at_least(70.0))
-            // 名稱欄吃掉剩下的寬度，整張表撐滿卡片，數字欄靠右
-            .column(Column::remainder().at_least(110.0))
-            .columns(number_column(80.0), 2)
-            // 市值欄：數字＋小橫條
-            .column(number_column(170.0))
-            .columns(number_column(80.0), 3)
+        let mut table = widgets::table(ui).id_salt("holdings");
+        for column in &visible {
+            table = table.column(column.width(density));
+        }
+        table
             .header(HEADER_HEIGHT, |mut header| {
-                for column in SortColumn::ALL {
+                for &column in &visible {
                     header.col(|ui| {
                         header_divider(ui);
                         let title = format!("{}{}", column.label(), sort.arrow(column));
@@ -191,49 +262,10 @@ pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort, money: Mon
             })
             .body(|mut body| {
                 for row in &rows {
-                    let h = row.holding;
                     body.row(ROW_HEIGHT, |mut tr| {
-                        tr.col(|ui| {
-                            ui.label(h.code.as_str());
-                        });
-                        tr.col(|ui| {
-                            ui.label(h.name.as_str());
-                        });
-                        // 股數也跟著縮放／隱藏：不然「股數 × 市價」就能算回真實市值
-                        tr.col(|ui| number_cell(ui, money.amount(h.shares)));
-                        tr.col(|ui| {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.label(money.amount(h.total_cost))
-                                        .on_hover_text(format!("單位成本 {:.2}", h.unit_cost));
-                                },
-                            );
-                        });
-                        tr.col(|ui| {
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.label(money.amount(h.value));
-                                    value_bar(ui, h.value, max_value);
-                                },
-                            );
-                        });
-                        tr.col(|ui| number_cell(ui, format::percent(row.weight)));
-                        tr.col(|ui| {
-                            number_cell(
-                                ui,
-                                egui::RichText::new(format::signed_percent(h.change_rate))
-                                    .color(theme::change_color(h.change_rate, neutral)),
-                            );
-                        });
-                        tr.col(|ui| {
-                            number_cell(
-                                ui,
-                                egui::RichText::new(format::signed_percent(h.net_change_rate))
-                                    .color(theme::change_color(h.net_change_rate, neutral)),
-                            );
-                        });
+                        for &column in &visible {
+                            tr.col(|ui| cell.show(ui, column, row));
+                        }
                     });
                 }
             });
@@ -243,6 +275,61 @@ pub fn show(ui: &mut egui::Ui, holdings: &[Holding], sort: &mut Sort, money: Mon
     }
     ui.add_space(space::SM);
     ui.note("淨幅度含股利；滑鼠移到成本上看單位成本");
+}
+
+/// 畫一格需要的東西。每一列、每一欄都一樣，包成一個小 struct 就不用傳一長串參數。
+///
+/// 全部欄位都是 `Copy`（Money、f64、Color32、bool），所以 `Cell` 也能 derive `Copy`。
+#[derive(Clone, Copy)]
+struct Cell {
+    money: Money,
+    max_value: f64,
+    neutral: egui::Color32,
+    /// 市值旁要不要畫小橫條（窄視窗不畫，省寬度）
+    value_bar: bool,
+}
+
+impl Cell {
+    fn show(self, ui: &mut egui::Ui, column: SortColumn, row: &HoldingRow<'_>) {
+        let h = row.holding;
+        let right = egui::Layout::right_to_left(egui::Align::Center);
+        match column {
+            SortColumn::Code => {
+                ui.label(h.code.as_str());
+            }
+            SortColumn::Name => {
+                ui.label(h.name.as_str());
+            }
+            // 股數也跟著縮放／隱藏：不然「股數 × 市價」就能算回真實市值
+            SortColumn::Shares => number_cell(ui, self.money.amount(h.shares)),
+            SortColumn::Cost => {
+                ui.with_layout(right, |ui| {
+                    ui.label(self.money.amount(h.total_cost))
+                        .on_hover_text(format!("單位成本 {:.2}", h.unit_cost));
+                });
+            }
+            SortColumn::Value => {
+                ui.with_layout(right, |ui| {
+                    ui.label(self.money.amount(h.value));
+                    if self.value_bar {
+                        value_bar(ui, h.value, self.max_value);
+                    }
+                });
+            }
+            SortColumn::Weight => number_cell(ui, format::percent(row.weight)),
+            SortColumn::Change => self.rate(ui, h.change_rate),
+            SortColumn::NetChange => self.rate(ui, h.net_change_rate),
+        }
+    }
+
+    /// 漲跌幅：靠右、漲紅跌綠
+    fn rate(self, ui: &mut egui::Ui, rate: f64) {
+        number_cell(
+            ui,
+            egui::RichText::new(format::signed_percent(rate))
+                .color(theme::change_color(rate, self.neutral)),
+        );
+    }
 }
 
 /// 市值旁的小橫條：最大的那檔填滿，其他按比例。不是漲跌，用藍色。
@@ -264,6 +351,27 @@ fn value_bar(ui: &mut egui::Ui, value: f64, max_value: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn narrower_tables_show_fewer_columns() {
+        let count = |width| {
+            SortColumn::ALL
+                .into_iter()
+                .filter(|c| c.visible(Density::from_width(width)))
+                .count()
+        };
+        assert_eq!(count(1000.0), 8);
+        assert_eq!(count(750.0), 7); // 藏股數
+        assert_eq!(count(600.0), 6); // 再藏占股票比
+        assert_eq!(count(400.0), 5); // 代號、名稱、市值、幅度、淨幅度
+    }
+
+    #[test]
+    fn essential_columns_always_visible() {
+        for column in [SortColumn::Code, SortColumn::Value, SortColumn::NetChange] {
+            assert!(column.visible(Density::Minimal));
+        }
+    }
 
     fn holding(code: &str, name: &str, value: f64, change_rate: f64) -> Holding {
         Holding {

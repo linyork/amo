@@ -8,6 +8,7 @@ use egui_plot::{Bar, BarChart, HLine, LineStyle, Plot};
 
 use crate::derived::Loaded;
 use crate::format::{self, Money, Privacy};
+use crate::layout::Breakpoint;
 use crate::theme::{self, space};
 use crate::views::widgets::{Kpi, UiExt, kpi_row};
 use crate::views::{categories, reserve};
@@ -31,6 +32,7 @@ pub fn show(
     state: &mut State,
     reserve_months: &mut u32,
     privacy: Privacy,
+    bp: Breakpoint,
 ) {
     summary_cards(ui, loaded, privacy);
     ui.add_space(space::MD);
@@ -38,7 +40,7 @@ pub fn show(
     ui.add_space(space::MD);
     ui.card(|ui| reserve_section(ui, loaded, reserve_months, privacy));
     ui.add_space(space::MD);
-    ui.card(|ui| categories::show(ui, loaded, &mut state.categories, privacy.real()));
+    ui.card(|ui| categories::show(ui, loaded, &mut state.categories, privacy.real(), bp));
 }
 
 // ── 生活開銷摘要 ───────────────────────────────────────────

@@ -7,6 +7,7 @@
 use eframe::egui::{self, Align, Layout, Response, RichText, Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
 
+use crate::layout;
 use crate::theme::{self, palette, space, text};
 
 /// 表格的列高、表頭高
@@ -159,7 +160,7 @@ impl<'a> Kpi<'a> {
     }
 }
 
-/// 一排等寬、**等高**的 KPI 卡片。
+/// 等寬、**等高**的 KPI 卡片；寬度不夠時自動分成好幾排（RWD）。
 ///
 /// immediate mode 畫第一張卡片時，還不知道後面的卡片會多高。
 /// 所以每一幀量出「最高的那張原本要多高」，存進 egui 的暫存記憶體；
@@ -170,20 +171,33 @@ pub fn kpi_row(ui: &mut Ui, id: &str, kpis: Vec<Kpi<'_>>) {
     let ctx = ui.ctx().clone();
     let target: f32 = ctx.data(|d| d.get_temp(key)).unwrap_or(0.0);
 
-    let count = kpis.len();
-    let tallest = ui.columns(count, |columns| {
-        columns
-            .iter_mut()
-            // zip：第 i 個欄位配第 i 張卡片
-            .zip(kpis)
-            .map(|(column, kpi)| {
-                // columns 給的子區塊預設會把文字拉寬填滿，換成一般的由上往下排
-                column
-                    .with_layout(Layout::top_down(Align::Min), |ui| kpi_card(ui, kpi, target))
-                    .inner
-            })
-            .fold(0.0, f32::max)
-    });
+    // 一排放幾張：純函式算（layout.rs 有測試），例如 5 張在中等寬度排成 3＋2
+    let per_row = layout::kpi_columns(kpis.len(), ui.available_width());
+    let mut tallest: f32 = 0.0;
+    let mut cards = kpis.into_iter();
+    loop {
+        // by_ref：借用同一個迭代器，每次從「上次拿到的地方」再拿 per_row 張。
+        // 不加 by_ref 的話，take 會把 cards 整個拿走（move），下一圈就沒得用了
+        let row: Vec<Kpi<'_>> = cards.by_ref().take(per_row).collect();
+        if row.is_empty() {
+            break;
+        }
+        // 最後一排卡片比較少時，仍切成 per_row 欄：卡片寬度和上一排一樣，右邊留空
+        let row_tallest = ui.columns(per_row, |columns| {
+            columns
+                .iter_mut()
+                // zip：第 i 個欄位配第 i 張卡片；卡片用完就停，多的欄位留空
+                .zip(row)
+                .map(|(column, kpi)| {
+                    // columns 給的子區塊預設會把文字拉寬填滿，換成一般的由上往下排
+                    column
+                        .with_layout(Layout::top_down(Align::Min), |ui| kpi_card(ui, kpi, target))
+                        .inner
+                })
+                .fold(0.0, f32::max)
+        });
+        tallest = tallest.max(row_tallest);
+    }
 
     if (tallest - target).abs() > 0.5 {
         ctx.data_mut(|d| d.insert_temp(key, tallest));

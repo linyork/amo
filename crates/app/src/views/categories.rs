@@ -11,6 +11,7 @@ use eframe::egui::{self, Color32, Mesh, Pos2, Sense, Shape, Vec2};
 
 use crate::derived::Loaded;
 use crate::format::{self, Money};
+use crate::layout::Breakpoint;
 use crate::theme::space;
 use crate::views::widgets::{
     self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_cell, number_cell, number_column,
@@ -203,7 +204,7 @@ fn ring_segment(mesh: &mut Mesh, center: Pos2, (from, to): (f32, f32), outer: f3
 
 // ── 畫面 ───────────────────────────────────────────────────
 
-pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
+pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money, bp: Breakpoint) {
     // 先決定要不要返回／下鑽，最後才改 state：畫面這一幀借用 state 時不能同時改它
     let mut action: Option<Action> = None;
 
@@ -222,6 +223,17 @@ pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money)
     let stats = state.current(loaded);
     if stats.is_empty() {
         ui.note("沒有資料");
+    } else if bp.is_compact() {
+        // 窄視窗：圓環在上（置中）、表格在下
+        ui.vertical_centered(|ui| {
+            if let Some(clicked) = donut(ui, stats, drilled, money) {
+                action = Some(Action::Drill(clicked));
+            }
+        });
+        ui.add_space(space::MD);
+        if let Some(clicked) = table(ui, stats, drilled, money) {
+            action = Some(Action::Drill(clicked));
+        }
     } else {
         ui.horizontal_top(|ui| {
             if let Some(clicked) = donut(ui, stats, drilled, money) {

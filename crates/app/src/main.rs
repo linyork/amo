@@ -6,6 +6,7 @@ mod derived;
 mod fetch;
 mod fonts;
 mod format;
+mod layout;
 mod tab;
 mod theme;
 mod views;
@@ -24,6 +25,7 @@ use eframe::egui;
 use crate::derived::Loaded;
 use crate::fetch::FetchState;
 use crate::format::Privacy;
+use crate::layout::Breakpoint;
 use crate::tab::Tab;
 // 把 trait 引進來，`ui.card(…)`、`ui.nav_item(…)` 這些方法才看得到
 use crate::views::widgets::UiExt;
@@ -35,6 +37,8 @@ fn main() -> eframe::Result {
             // eframe 用 app_id 決定記憶檔的資料夾：Windows 是 %APPDATA%mo\data，
             // 和 config.toml 放在同一個 amo 資料夾底下
             .with_app_id("amo")
+            // 再窄的話表格和卡片都擠不下了
+            .with_min_inner_size([480.0, 480.0])
             .with_inner_size([1200.0, 800.0]),
         ..Default::default()
     };
@@ -179,17 +183,31 @@ impl AmoApp {
     /// 畫整個畫面。和 `App::ui` 分開：預覽截圖（preview.rs）沒有 `eframe::Frame`，直接呼叫這個。
     fn draw(&mut self, ui: &mut egui::Ui) {
         let p = theme::palette(ui);
+        // 每一幀依視窗寬度決定版面等級；Breakpoint 是 Copy，之後直接傳值
+        let bp = Breakpoint::for_window(ui.ctx().content_rect().width(), theme::SIDEBAR_WIDTH);
 
-        // 左側欄：導覽在上，開關與資料時間在下
-        egui::Panel::left("sidebar")
-            .exact_size(theme::SIDEBAR_WIDTH)
-            .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(p.sidebar)
-                    .inner_margin(egui::Margin::same(12)),
-            )
-            .show(ui, |ui| self.sidebar(ui));
+        if bp.is_compact() {
+            // 窄視窗：側欄收成上方一列
+            egui::Panel::top("topbar")
+                .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(p.sidebar)
+                        .inner_margin(egui::Margin::symmetric(12, 8)),
+                )
+                .show(ui, |ui| self.topbar(ui));
+        } else {
+            // 左側欄：導覽在上，重新整理與資料時間在下
+            egui::Panel::left("sidebar")
+                .exact_size(theme::SIDEBAR_WIDTH)
+                .resizable(false)
+                .frame(
+                    egui::Frame::new()
+                        .fill(p.sidebar)
+                        .inner_margin(egui::Margin::same(12)),
+                )
+                .show(ui, |ui| self.sidebar(ui));
+        }
 
         // 警示訊息每一幀重新收集（最多幾則，複製成 String 成本可忽略），
         // 之後畫頁面時就不用同時借用 self 的好幾個欄位
@@ -202,20 +220,30 @@ impl AmoApp {
                 egui::ScrollArea::vertical()
                     .auto_shrink(false)
                     .show(ui, |ui| {
-                        egui::Frame::new()
-                            .inner_margin(egui::Margin {
-                                left: 32,
-                                right: 32,
-                                top: 24,
-                                bottom: 32,
-                            })
-                            .show(ui, |ui| self.content(ui, &messages));
+                        // 內容最寬 CONTENT_MAX_WIDTH，再寬就左右留白置中
+                        let side: i8 = if bp.is_compact() { 16 } else { 32 };
+                        let full = ui.available_width();
+                        let width = full.min(layout::CONTENT_MAX_WIDTH + 2.0 * f32::from(side));
+                        let rect = egui::Rect::from_min_size(
+                            ui.cursor().min + egui::vec2((full - width) / 2.0, 0.0),
+                            egui::vec2(width, ui.available_height()),
+                        );
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                            egui::Frame::new()
+                                .inner_margin(egui::Margin {
+                                    left: side,
+                                    right: side,
+                                    top: if bp.is_compact() { 16 } else { 24 },
+                                    bottom: 32,
+                                })
+                                .show(ui, |ui| self.content(ui, &messages, bp));
+                        });
                     });
             });
     }
 
     /// 內容區：頁面標題、摘要、警示，然後是頁面本身（或設定畫面）。
-    fn content(&mut self, ui: &mut egui::Ui, messages: &[String]) {
+    fn content(&mut self, ui: &mut egui::Ui, messages: &[String], bp: Breakpoint) {
         // 每一幀依開關決定金額怎麼顯示；Privacy 和 Money 都是 Copy，直接傳值
         let privacy = self.privacy;
         let investment = privacy.investment();
@@ -267,6 +295,7 @@ impl AmoApp {
                     &mut self.invest,
                     &mut self.reserve_months,
                     investment,
+                    bp,
                 ),
                 Tab::Cashflow => views::cashflow::show(
                     ui,
@@ -274,6 +303,7 @@ impl AmoApp {
                     &mut self.cashflow,
                     &mut self.reserve_months,
                     privacy,
+                    bp,
                 ),
             },
         }
@@ -294,15 +324,12 @@ impl AmoApp {
 
         ui.spacing_mut().item_spacing.y = 2.0;
         for tab in Tab::ALL {
-            let selected = self.settings.is_none() && self.tab == tab;
-            if ui.nav_item(tab.label(), selected).clicked() {
-                self.tab = tab;
-                // 從設定畫面點頁面 = 不存檔離開
-                self.settings = None;
+            if ui.nav_item(tab.label(), self.is_on(tab)).clicked() {
+                self.open_tab(tab);
             }
         }
-        if ui.nav_item("設定", self.settings.is_some()).clicked() && self.settings.is_none() {
-            self.settings = Some(views::settings::Form::load());
+        if ui.nav_item("設定", self.settings.is_some()).clicked() {
+            self.open_settings();
         }
 
         // bottom_up：先加的在最下面
@@ -330,6 +357,53 @@ impl AmoApp {
                 }
             });
         });
+    }
+
+    /// 窄視窗的上方列：左邊頁面和設定，右邊重新整理。資料時間放不下，就不顯示。
+    fn topbar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            for tab in Tab::ALL {
+                if ui.selectable_label(self.is_on(tab), tab.label()).clicked() {
+                    self.open_tab(tab);
+                }
+            }
+            if ui
+                .selectable_label(self.settings.is_some(), "設定")
+                .clicked()
+            {
+                self.open_settings();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let loading = self.fetch.is_loading();
+                if ui
+                    .add_enabled(!loading, egui::Button::new("重新整理"))
+                    .clicked()
+                {
+                    self.refresh(ui.ctx());
+                }
+                if loading {
+                    ui.spinner();
+                }
+            });
+        });
+    }
+
+    /// 這個頁面是不是目前顯示的（設定畫面開著時，頁面都不算）。
+    fn is_on(&self, tab: Tab) -> bool {
+        self.settings.is_none() && self.tab == tab
+    }
+
+    /// 切換頁面。從設定畫面點頁面 = 不存檔離開。
+    fn open_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        self.settings = None;
+    }
+
+    /// 打開設定畫面；已經開著就不重新讀檔（不然正在打的字會被蓋掉）。
+    fn open_settings(&mut self) {
+        if self.settings.is_none() {
+            self.settings = Some(views::settings::Form::load());
+        }
     }
 
     /// 要顯示在內容區上方的警示：抓取失敗、快取問題、資料健康檢查。

@@ -5,6 +5,7 @@ use eframe::egui::{self, Rect, Sense, Stroke, Vec2};
 
 use crate::derived::Loaded;
 use crate::format::{self, Money};
+use crate::layout::Breakpoint;
 use crate::theme::{self, space};
 use crate::views::widgets::{
     self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_cell, number_cell, number_column,
@@ -28,8 +29,9 @@ pub fn show(
     state: &mut State,
     reserve_months: &mut u32,
     money: Money,
+    bp: Breakpoint,
 ) {
-    ui.card(|ui| allocations(ui, loaded));
+    ui.card(|ui| allocations(ui, loaded, bp));
     ui.add_space(space::MD);
     ui.card(|ui| rebalance_table(ui, loaded, reserve_months, money));
     ui.add_space(space::MD);
@@ -38,26 +40,35 @@ pub fn show(
 
 // ── 配置：當前 vs 期望 ─────────────────────────────────────
 
-fn allocations(ui: &mut egui::Ui, loaded: &Loaded) {
+fn allocations(ui: &mut egui::Ui, loaded: &Loaded, bp: Breakpoint) {
     ui.section_header("配置", "當前 vs 期望");
     // 借用 Portfolio 的配置資料，每一幀現算（5 類，成本可忽略）
     let gaps = allocation_gaps(&loaded.data.portfolio.allocations);
     let scale = bar_scale(&gaps);
 
     let (warn, muted) = (theme::palette(ui).warn, theme::palette(ui).muted);
+    // 窄視窗藏掉「當前 → 期望」的文字：橫條和直線本身就看得出來
+    let show_ratio = !bp.is_compact();
     framed_table(ui, |ui| {
-        widgets::table(ui)
+        // builder 是「拿走 self、回傳新的 self」的寫法，所以要用 let mut 接住、條件成立再接一次
+        let mut table = widgets::table(ui)
             .id_salt("allocations")
             .striped(false)
             .column(Column::auto().at_least(60.0))
             // 橫條那一欄吃掉剩下的寬度，整張表就會撐滿卡片。
             // clip：欄寬只看剩餘空間、不看內容；不然橫條「用可用寬度」和欄寬「跟著內容」會互相撐大
-            .column(Column::remainder().at_least(160.0).clip(true))
-            .columns(number_column(130.0), 2)
+            .column(Column::remainder().at_least(100.0).clip(true));
+        if show_ratio {
+            table = table.column(number_column(130.0));
+        }
+        table
+            .column(number_column(if show_ratio { 130.0 } else { 100.0 }))
             .header(HEADER_HEIGHT, |mut header| {
                 header.col(|ui| header_cell(ui, "類別", false));
                 header.col(|ui| header_cell(ui, "當前 vs 期望（直線）", false));
-                header.col(|ui| header_cell(ui, "當前 → 期望", true));
+                if show_ratio {
+                    header.col(|ui| header_cell(ui, "當前 → 期望", true));
+                }
                 header.col(|ui| header_cell(ui, "差距", true));
             })
             .body(|mut body| {
@@ -68,16 +79,18 @@ fn allocations(ui: &mut egui::Ui, loaded: &Loaded) {
                             ui.label(a.category.as_str());
                         });
                         tr.col(|ui| allocation_bar(ui, gap, scale));
-                        tr.col(|ui| {
-                            number_cell(
-                                ui,
-                                format!(
-                                    "{} → {}",
-                                    format::percent(a.current_ratio),
-                                    format::percent(a.target_ratio)
-                                ),
-                            );
-                        });
+                        if show_ratio {
+                            tr.col(|ui| {
+                                number_cell(
+                                    ui,
+                                    format!(
+                                        "{} → {}",
+                                        format::percent(a.current_ratio),
+                                        format::percent(a.target_ratio)
+                                    ),
+                                );
+                            });
+                        }
                         tr.col(|ui| {
                             let color = if gap.is_alert() { warn } else { muted };
                             number_cell(
@@ -174,7 +187,7 @@ fn rebalance_table(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32,
             .id_salt("rebalance")
             // 類別欄吃掉剩下的寬度，數字欄就會靠到右邊
             .column(Column::remainder().at_least(140.0))
-            .columns(number_column(120.0), 3)
+            .columns(number_column(96.0), 3)
             .header(HEADER_HEIGHT, |mut header| {
                 header.col(|ui| header_cell(ui, "類別", false));
                 for title in ["現值", "目標值", "調整"] {

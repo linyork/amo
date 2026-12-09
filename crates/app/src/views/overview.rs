@@ -32,10 +32,15 @@ pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money)
 
 // ── 總資產走勢 ─────────────────────────────────────────────
 
+/// 走勢圖標題列要多寬才放得下「標題、變化、起始日、期間按鈕」一行
+const TREND_HEADER_MIN_WIDTH: f32 = 560.0;
+
 fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
     let daily = &loaded.derived.daily;
     let neutral = ui.visuals().text_color();
 
+    // 卡片太窄時，標題和期間按鈕擠不下一行：按鈕換到第二行
+    let stacked = ui.available_width() < TREND_HEADER_MIN_WIDTH;
     ui.horizontal(|ui| {
         ui.section_header("總資產走勢", "");
         if let Some(change) = period_change(daily, state.period) {
@@ -46,14 +51,23 @@ fn asset_trend(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Mon
             ui.colored_label(theme::change_color(change.amount, neutral), text);
             ui.note(format!("自 {} 起", change.from.date));
         }
-        // 期間切換放在最右邊
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            // right_to_left 會倒著排，所以反過來加，畫面上才是 1月、3月、1年、全部
-            for period in Period::ALL.into_iter().rev() {
+        if !stacked {
+            // 期間切換放在最右邊
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // right_to_left 會倒著排，所以反過來加，畫面上才是 1月、3月、1年、全部
+                for period in Period::ALL.into_iter().rev() {
+                    ui.selectable_value(&mut state.period, period, period.label());
+                }
+            });
+        }
+    });
+    if stacked {
+        ui.horizontal(|ui| {
+            for period in Period::ALL {
                 ui.selectable_value(&mut state.period, period, period.label());
             }
         });
-    });
+    }
     ui.add_space(space::SM);
 
     // window 回傳的是 daily 的一段切片，沒有複製資料
