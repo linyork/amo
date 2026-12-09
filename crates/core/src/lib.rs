@@ -6,6 +6,7 @@
 
 pub mod allocation;
 pub mod cashflow;
+pub mod health;
 pub mod model;
 pub mod month;
 pub mod trend;

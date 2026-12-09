@@ -118,11 +118,17 @@ fn fetch_and_cache(config: &Config, cache_path: Option<&Path>) -> FetchResult {
     })
 }
 
-/// 錯誤訊息，找不到設定檔時多一句提示。
+/// 錯誤訊息，有些情況多一句「可能的原因」。
 pub fn describe(error: &SheetsError) -> String {
     match error {
         SheetsError::ConfigNotFound(_) => {
             format!("{error}。請在設定畫面填寫，或照 docs/service-account-setup.md 建立")
+        }
+        // 找不到錨點／標籤／欄位：網路和認證都正常，是試算表的版面和程式預期的不一樣
+        SheetsError::MissingAnchor { .. }
+        | SheetsError::MissingLabel(_)
+        | SheetsError::MissingColumn { .. } => {
+            format!("{error}。可能是試算表版面改了")
         }
         _ => error.to_string(),
     }
@@ -211,5 +217,20 @@ mod tests {
     fn idle_and_failed_have_nothing_to_poll() {
         assert!(FetchState::Idle.poll().is_none());
         assert!(FetchState::Failed("x".to_owned()).poll().is_none());
+    }
+
+    #[test]
+    fn missing_anchor_hints_layout_change() {
+        let error = SheetsError::MissingAnchor {
+            sheet: "圖表",
+            anchor: "代號",
+        };
+        assert_eq!(
+            describe(&error),
+            "「圖表」分頁找不到錨點「代號」。可能是試算表版面改了"
+        );
+        // 其他錯誤不加這句
+        let error = SheetsError::Auth("invalid_grant".to_owned());
+        assert!(!describe(&error).contains("版面"));
     }
 }

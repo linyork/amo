@@ -41,6 +41,15 @@ fn today() -> NaiveDate {
     Local::now().date_naive()
 }
 
+/// 資料是什麼時候抓的（本機時間），例如 `2026-12-09 14:30`。
+fn local_time(loaded: &Loaded) -> String {
+    loaded
+        .fetched_at
+        .with_timezone(&Local)
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
+}
+
 /// 整個 app 的狀態。
 struct AmoApp {
     tab: Tab,
@@ -134,7 +143,14 @@ impl eframe::App for AmoApp {
                         today(),
                     ));
                 }
-                Err(error) => self.fetch = FetchState::Failed(fetch::describe(&error)),
+                Err(error) => {
+                    let mut message = fetch::describe(&error);
+                    // 抓失敗時畫面上的資料不會消失，說清楚那是哪一次的資料
+                    if let Some(loaded) = &self.data {
+                        message.push_str(&format!("。畫面上是 {} 讀到的資料", local_time(loaded)));
+                    }
+                    self.fetch = FetchState::Failed(message);
+                }
             }
         }
         if let Some(loaded) = &mut self.data {
@@ -168,11 +184,21 @@ impl eframe::App for AmoApp {
             .into_iter()
             .flatten()
             .collect();
-        if !messages.is_empty() {
+        // 沒有資料時是空切片：`&[Issue]` 實作了 Default（空切片），所以可以 unwrap_or_default
+        let health = self
+            .data
+            .as_ref()
+            .map(|loaded| loaded.derived.health.as_slice())
+            .unwrap_or_default();
+        if !messages.is_empty() || !health.is_empty() {
             egui::Panel::bottom("messages").show(ui, |ui| {
                 for message in messages {
                     // 錯誤用警示色（橘黃），不用紅色：紅色留給「漲」
                     ui.colored_label(warn, message);
+                }
+                for issue in health {
+                    // issue 是 core 的 Issue；實作了 Display，所以能直接放進 format!
+                    ui.colored_label(warn, format!("資料提醒：{issue}"));
                 }
             });
         }
@@ -247,10 +273,7 @@ impl AmoApp {
             ui.spinner();
         }
         if let Some(loaded) = &self.data {
-            let time = loaded
-                .fetched_at
-                .with_timezone(&Local)
-                .format("%Y-%m-%d %H:%M");
+            let time = local_time(loaded);
             let source = if loaded.from_cache {
                 "（快取）"
             } else {

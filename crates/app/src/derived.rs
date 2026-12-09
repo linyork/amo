@@ -11,6 +11,7 @@ use amo_core::cashflow::{
     self, CategoryStat, MonthTotals, SpendingSummary, category_breakdown, monthly_totals,
     spending_summary,
 };
+use amo_core::health::{self, Issue};
 use amo_core::model::{AssetPoint, Portfolio};
 use amo_core::trend::{
     DrawdownPoint, DrawdownSummary, daily_series, drawdown_series, drawdown_summary,
@@ -38,6 +39,8 @@ pub struct Derived {
     pub runway: Option<f64>,
     /// 支出分類（第一層）。下鑽的子分類等使用者點了再算。
     pub categories: Vec<CategoryStat>,
+    /// 資料健康檢查（快照、消費太久沒更新）。和「今天」有關，所以跟著跨午夜重算。
+    pub health: Vec<Issue>,
 }
 
 impl Derived {
@@ -52,6 +55,7 @@ impl Derived {
             runway: cashflow::months_of_runway(portfolio.summary.cash_total, spending.avg_12),
             latest_expense: cashflow::latest_date(&portfolio.transactions),
             categories: category_breakdown(&portfolio.transactions, today, None),
+            health: health::check(&portfolio.asset_history, &portfolio.transactions, today),
             daily,
             months,
             spending,
@@ -180,6 +184,8 @@ mod tests {
         assert_eq!(derived.latest_expense, Some(date(2026, 12, 1)));
         assert_eq!(derived.categories.len(), 1);
         assert_eq!(derived.today, today);
+        // 快照到 12/07、消費到 12/01，今天 12/08：都不算太舊
+        assert_eq!(derived.health, []);
     }
 
     #[test]
@@ -194,6 +200,7 @@ mod tests {
         assert_eq!(derived.drawdown_summary, None);
         assert_eq!(derived.spending.avg_12, None);
         assert_eq!(derived.runway, None);
+        assert_eq!(derived.health, [Issue::NoSnapshots, Issue::NoExpenses]);
     }
 
     #[test]
