@@ -327,23 +327,41 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
     response
 }
 
-/// 「重新整理」圖示按鈕：滑鼠移上去顯示文字提示。`enabled = false` 時變淡、點不了（正在讀取）。
+/// 「重新整理」圖示按鈕：滑鼠移上去顯示文字提示。
+///
+/// `loading = true`（正在讀取）時點不了，圖示本身每秒轉一圈，代替旁邊另外的轉圈圈。
 ///
 /// 圖示用 Painter 自己畫（一段圓弧＋箭頭），不靠字型：
 /// egui 預設沒有內建圖示字型，用 `⟳` 這類符號的話，Windows 和 macOS 可能長得不一樣，甚至變成方塊。
-pub fn refresh_button(ui: &mut Ui, enabled: bool) -> Response {
+pub fn refresh_button(ui: &mut Ui, loading: bool) -> Response {
     let response = ui
-        .add_enabled(enabled, egui::Button::new("").min_size(Vec2::splat(28.0)))
+        .add_enabled(!loading, egui::Button::new("").min_size(Vec2::splat(28.0)))
         .on_hover_text("重新整理")
         .on_disabled_hover_text("讀取中…");
-    let color = if enabled {
-        ui.visuals().widgets.style(&response).fg_stroke.color
+
+    let rotation = if loading {
+        // immediate mode 沒有「動畫」這種東西：每一幀依目前時間算出角度，
+        // 再要求 egui 馬上畫下一幀，連起來就是在轉。讀完後不再要求重畫，就停了。
+        ui.ctx().request_repaint();
+        spin_angle(ui.input(|i| i.time))
     } else {
-        ui.visuals().weak_text_color()
+        0.0
     };
+    // 讀取中按鈕是停用的，但圖示維持一般顏色：轉動要看得清楚
+    let color = ui.visuals().widgets.style(&response).fg_stroke.color;
     ui.painter()
-        .extend(refresh_icon(response.rect.center(), 7.0, color));
+        .extend(refresh_icon(response.rect.center(), 7.0, rotation, color));
     response
+}
+
+/// 轉一圈要幾秒
+const SPIN_PERIOD: f64 = 1.0;
+
+/// `time`（app 啟動後經過的秒數）→ 旋轉角度（弧度，0～一圈）。
+///
+/// 先用 f64 取餘數再轉 f32：`time` 會一直變大，直接轉 f32 久了會失去小數精度，轉起來一頓一頓的。
+fn spin_angle(time: f64) -> f32 {
+    (time.rem_euclid(SPIN_PERIOD) / SPIN_PERIOD) as f32 * TAU
 }
 
 /// 圖示從右上方開始，順時針繞大約 4/5 圈，終點在正上方偏左，箭頭朝右（↻）。
@@ -352,16 +370,17 @@ const ARC_SWEEP: f32 = TAU * 290.0 / 360.0;
 
 /// 重新整理圖示的形狀：圓弧（折線）＋終點的三角形箭頭。和畫圖分開，才能不靠畫面測試。
 ///
-/// 螢幕座標的 y 軸朝下，所以角度變大是順時針。
-fn refresh_icon(center: Pos2, radius: f32, color: Color32) -> Vec<Shape> {
+/// `rotation`：整個圖示順時針轉多少（弧度）。螢幕座標的 y 軸朝下，所以角度變大是順時針。
+fn refresh_icon(center: Pos2, radius: f32, rotation: f32, color: Color32) -> Vec<Shape> {
     const STEPS: usize = 24;
+    let start = ARC_START + rotation;
     let at = |angle: f32| center + Vec2::angled(angle) * radius;
     let points: Vec<Pos2> = (0..=STEPS)
-        .map(|i| at(ARC_START + ARC_SWEEP * i as f32 / STEPS as f32))
+        .map(|i| at(start + ARC_SWEEP * i as f32 / STEPS as f32))
         .collect();
 
     // 箭頭沿著終點的切線方向（順時針前進的方向）
-    let end_angle = ARC_START + ARC_SWEEP;
+    let end_angle = start + ARC_SWEEP;
     let end = at(end_angle);
     let dir = Vec2::angled(end_angle + TAU / 4.0);
     let normal = dir.rot90();
@@ -383,14 +402,26 @@ mod tests {
     fn refresh_icon_stays_inside_button() {
         let center = Pos2::new(14.0, 14.0);
         let button = Rect::from_center_size(center, Vec2::splat(28.0));
-        let shapes = refresh_icon(center, 7.0, Color32::WHITE);
-        assert_eq!(shapes.len(), 2);
-        for shape in &shapes {
-            assert!(
-                button.contains_rect(shape.visual_bounding_rect()),
-                "{shape:?}"
-            );
+        // 轉到任何角度都不能超出按鈕
+        for step in 0..8 {
+            let rotation = TAU * step as f32 / 8.0;
+            let shapes = refresh_icon(center, 7.0, rotation, Color32::WHITE);
+            assert_eq!(shapes.len(), 2);
+            for shape in &shapes {
+                assert!(
+                    button.contains_rect(shape.visual_bounding_rect()),
+                    "轉 {rotation} 時超出：{shape:?}"
+                );
+            }
         }
+    }
+
+    #[test]
+    fn spin_angle_wraps_every_period() {
+        assert_eq!(spin_angle(0.0), 0.0);
+        assert!((spin_angle(0.25) - TAU / 4.0).abs() < 1e-5);
+        // 開了一整天之後還是同一個角度，不會因為精度變差而跳動
+        assert!((spin_angle(86_400.25) - TAU / 4.0).abs() < 1e-5);
     }
 
     #[test]

@@ -191,15 +191,9 @@ impl AmoApp {
                 };
                 ui.note(format!("資料時間 {}{source}", local_time(loaded)));
             }
-            let loading = self.fetch.is_loading();
-            ui.horizontal(|ui| {
-                if refresh_button(ui, !loading).clicked() {
-                    self.refresh(ui.ctx());
-                }
-                if loading {
-                    ui.spinner();
-                }
-            });
+            if refresh_button(ui, self.fetch.is_loading()).clicked() {
+                self.refresh(ui.ctx());
+            }
         });
     }
 
@@ -218,12 +212,8 @@ impl AmoApp {
                 self.open_settings();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let loading = self.fetch.is_loading();
-                if refresh_button(ui, !loading).clicked() {
+                if refresh_button(ui, self.fetch.is_loading()).clicked() {
                     self.refresh(ui.ctx());
-                }
-                if loading {
-                    ui.spinner();
                 }
             });
         });

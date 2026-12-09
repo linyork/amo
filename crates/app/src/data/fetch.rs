@@ -1,4 +1,4 @@
-//! 背景抓資料：UI thread 不能卡住，所以 1～2 秒的網路請求放到另一個 thread，
+﻿//! 背景抓資料：UI thread 不能卡住，所以 1～2 秒的網路請求放到另一個 thread，
 //! 結果透過 channel 傳回來（PLAN §6）。
 //!
 //! ```text
@@ -45,7 +45,7 @@ pub enum FetchState {
 }
 
 impl FetchState {
-    /// 正在背景抓（畫面顯示轉圈、停用「重新整理」）。
+    /// 正在背景抓（「重新整理」圖示轉動、不能再點）。
     pub fn is_loading(&self) -> bool {
         matches!(self, FetchState::Loading(_))
     }
