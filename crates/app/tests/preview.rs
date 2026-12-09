@@ -1,37 +1,30 @@
 //! 預覽截圖：用假資料把每一頁畫成 PNG，放在 `target/preview/`（不進 git）。
 //!
+//! 這是**整合測試**：放在 `tests/`，和外部使用者一樣只能用 `amo` 的公開 API
+//! （`AmoApp::with_data`、`draw`、`open_tab`…），碰不到內部模組。
+//!
 //! 需要 GPU（或系統的軟體算圖），所以標成 `#[ignore]`：平常的 `cargo test` 和 CI 不會跑。
 //! 要看畫面時手動執行：
 //!
 //! ```text
-//! cargo test -p amo preview -- --ignored
+//! cargo test -p amo --test preview -- --ignored
 //! ```
+
+mod common;
 
 use std::path::PathBuf;
 
+use amo::{AmoApp, Tab};
 use eframe::egui::{Theme, Vec2};
 use egui_kittest::Harness;
 
-use crate::fetch::FetchState;
-use crate::format::Privacy;
-use crate::tab::Tab;
-use crate::{AmoApp, fixtures, fonts, theme, views};
+use common::fixtures;
 
-/// 預覽用的 app：資料直接給，不讀設定檔、不讀快取、不連網路。
+/// 預覽用的 app：停在 `tab` 這一頁，資料是假的。
 fn app(tab: Tab) -> AmoApp {
-    AmoApp {
-        tab,
-        overview: views::overview::State::default(),
-        invest: views::invest::State::default(),
-        cashflow: views::cashflow::State::default(),
-        reserve_months: amo_core::cashflow::DEFAULT_RESERVE_MONTHS,
-        privacy: Privacy::default(),
-        settings: None,
-        data: Some(fixtures::loaded()),
-        fetch: FetchState::Idle,
-        cache_path: None,
-        notice: None,
-    }
+    let mut app = AmoApp::with_data(fixtures::loaded());
+    app.open_tab(tab);
+    app
 }
 
 fn output_dir() -> PathBuf {
@@ -48,10 +41,7 @@ fn render_app(mut app: AmoApp, size: Vec2, theme: Theme, name: &str) {
         .with_size(size)
         .with_theme(theme)
         .with_accessibility_check(false)
-        .with_context_setup(|ctx| {
-            fonts::install_cjk_font(ctx);
-            theme::install(ctx);
-        })
+        .with_context_setup(amo::install_style)
         .build_ui(|ui| app.draw(ui));
     // 字型在第一幀之後才生效，圖表也要幾幀才排好版
     harness.run_steps(6);
@@ -68,7 +58,7 @@ const WIDE: Vec2 = Vec2::new(1280.0, 860.0);
 
 /// 全部放在同一個測試裡依序畫：多個測試平行建立 GPU 裝置時，Windows 上會當掉。
 #[test]
-#[ignore = "需要 GPU；手動執行：cargo test -p amo preview -- --ignored"]
+#[ignore = "需要 GPU；手動執行：cargo test -p amo --test preview -- --ignored"]
 fn preview_pages() {
     for (tab, name) in [
         (Tab::Overview, "overview"),
@@ -87,13 +77,13 @@ fn preview_pages() {
     render(Tab::Overview, HUGE, Theme::Light, "overview-huge");
 
     let mut settings = app(Tab::Overview);
-    settings.settings = Some(views::settings::Form::default());
+    settings.open_blank_settings();
     render_app(settings, WIDE, Theme::Light, "settings-light");
 
     // 暗色＋開關打開的樣子
     let mut settings = app(Tab::Overview);
-    settings.settings = Some(views::settings::Form::default());
-    settings.privacy.hide_amounts = true;
+    settings.open_blank_settings();
+    settings.set_hide_amounts(true);
     render_app(settings, WIDE, Theme::Dark, "settings-dark");
 }
 

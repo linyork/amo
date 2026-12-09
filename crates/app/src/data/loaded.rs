@@ -8,7 +8,7 @@
 //! （自我參照）。那些計算只處理 5 類配置、7 檔持倉，每一幀重算也不到一微秒。
 
 use amo_core::cashflow::{
-    self, CategoryStat, MonthTotals, SpendingSummary, category_breakdown, monthly_totals,
+    self, CategoryStat, MonthTotals, Reserve, SpendingSummary, category_breakdown, monthly_totals,
     spending_summary,
 };
 use amo_core::health::{self, Issue};
@@ -96,6 +96,17 @@ impl Loaded {
         if self.derived.today != today {
             self.derived = Derived::compute(&self.data.portfolio, today);
         }
+    }
+
+    /// 用 `months` 個月試算準備金與可動用現金。
+    ///
+    /// 準備金月數是使用者在畫面上切換的，所以不放進 `Derived`，每次要用時現算（只是一次乘法）。
+    pub fn reserve(&self, months: u32) -> Reserve {
+        cashflow::reserve(
+            self.data.portfolio.summary.cash_total,
+            self.derived.spending.avg_12,
+            months,
+        )
     }
 }
 

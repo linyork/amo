@@ -1,4 +1,4 @@
-//! 預覽截圖用的假資料（只在 `cargo test` 時編譯）。
+//! 預覽截圖用的假資料。
 //!
 //! 🔒 全部是程式產生的假數字，和真實試算表無關。
 //! 用固定的公式產生（不用亂數），每次跑出來的畫面都一樣。
@@ -9,7 +9,7 @@ use amo_core::model::{Allocation, AssetPoint, Holding, Portfolio, Summary, Trans
 use amo_sheets::SheetData;
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 
-use crate::derived::Loaded;
+use amo::Loaded;
 
 /// 假資料的「今天」
 pub fn today() -> NaiveDate {

@@ -4,7 +4,7 @@ use eframe::egui::{self, FontData, FontDefinitions, FontFamily};
 
 /// 編譯期把字型檔整個嵌進執行檔。
 /// 型別是 `&'static [u8]`：資料就在 .exe 裡，所以活得跟整個程式一樣久。
-const NOTO_SANS_TC: &[u8] = include_bytes!("../../../assets/fonts/NotoSansTC-Regular.otf");
+const NOTO_SANS_TC: &[u8] = include_bytes!("../../../../assets/fonts/NotoSansTC-Regular.otf");
 
 const FONT_NAME: &str = "NotoSansTC";
 

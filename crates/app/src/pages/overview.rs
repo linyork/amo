@@ -6,11 +6,11 @@ use amo_core::trend::{self, Period, period_change};
 use eframe::egui;
 use egui_plot::{Line, PlotPoints};
 
-use crate::derived::Loaded;
-use crate::format::{self, Money};
-use crate::theme::{self, space, text};
-use crate::views::chart;
-use crate::views::widgets::{Kpi, UiExt, kpi_row};
+use crate::data::Loaded;
+use crate::ui::chart;
+use crate::ui::format::{self, Money};
+use crate::ui::theme::{self, space, text};
+use crate::ui::widgets::{Kpi, UiExt, kpi_row};
 
 /// 實體資產卡片要附「避險」的占配置比
 const HEDGE_CATEGORY: &str = "避險";

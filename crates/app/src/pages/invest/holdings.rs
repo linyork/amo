@@ -6,9 +6,9 @@ use amo_core::allocation::{HoldingRow, holding_rows};
 use amo_core::model::Holding;
 use eframe::egui::{self, Rect, Sense, Vec2};
 
-use crate::format::{self, Money};
-use crate::theme::{self, space, text};
-use crate::views::widgets::{
+use crate::ui::format::{self, Money};
+use crate::ui::theme::{self, space, text};
+use crate::ui::widgets::{
     self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_divider, number_cell,
     number_column,
 };

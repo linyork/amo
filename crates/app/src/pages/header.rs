@@ -5,9 +5,9 @@ use amo_core::allocation::{AllocationGap, largest_gap};
 use amo_core::trend::{Period, period_change};
 use eframe::egui;
 
-use crate::derived::Loaded;
-use crate::format::{self, Money};
-use crate::theme;
+use crate::data::Loaded;
+use crate::ui::format::{self, Money};
+use crate::ui::theme;
 
 /// 摘要要用的數字。和畫面分開，才能不靠 egui 寫測試。
 #[derive(Debug)]

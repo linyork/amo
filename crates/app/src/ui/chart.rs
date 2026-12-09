@@ -70,7 +70,7 @@ pub fn date_with_weekday(date: NaiveDate) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format::Money;
+    use crate::ui::format::Money;
     use egui_plot::PlotPoint;
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -124,7 +124,7 @@ mod tests {
         let hover = HoverPosition::Elsewhere {
             position: PlotPoint::new(0.0, 0.0),
         };
-        assert_eq!(hover_label(&hover, crate::format::percent), None);
+        assert_eq!(hover_label(&hover, crate::ui::format::percent), None);
     }
 
     #[test]

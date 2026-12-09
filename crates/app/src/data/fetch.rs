@@ -17,7 +17,7 @@ use amo_sheets::{Config, SheetData, SheetsError};
 use chrono::{DateTime, Utc};
 use eframe::egui;
 
-use crate::cache;
+use crate::data::cache;
 
 /// 背景 thread 成功抓到的資料。
 #[derive(Debug)]

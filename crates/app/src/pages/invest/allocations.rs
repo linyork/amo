@@ -1,46 +1,21 @@
-//! 投資頁（PLAN §4）：配置（當前 vs 期望）、再平衡試算、持倉明細。
+//! 投資頁的「配置」卡片：每個類別的當前占比 vs 期望占比，用橫條＋直線表示。
 
-use amo_core::allocation::{AllocationGap, CASH_CATEGORY, allocation_gaps, rebalance};
+use amo_core::allocation::{AllocationGap, allocation_gaps};
 use eframe::egui::{self, Rect, Sense, Stroke, Vec2};
+use egui_extras::Column;
 
-use crate::derived::Loaded;
-use crate::format::{self, Money};
-use crate::layout::Breakpoint;
-use crate::theme::{self, space};
-use crate::views::widgets::{
+use crate::data::Loaded;
+use crate::ui::format;
+use crate::ui::layout::Breakpoint;
+use crate::ui::theme::{self, space};
+use crate::ui::widgets::{
     self, HEADER_HEIGHT, ROW_HEIGHT, UiExt, framed_table, header_cell, number_cell, number_column,
 };
-use crate::views::{holdings, reserve};
-use egui_extras::Column;
 
 /// 配置條的高度（像素）；寬度跟著表格欄寬
 const BAR_HEIGHT: f32 = 10.0;
 
-/// 投資頁自己的 UI 狀態（切換分頁再回來時要保留）。
-#[derive(Debug, Default)]
-pub struct State {
-    /// 持倉表的排序
-    pub sort: holdings::Sort,
-}
-
-pub fn show(
-    ui: &mut egui::Ui,
-    loaded: &Loaded,
-    state: &mut State,
-    reserve_months: &mut u32,
-    money: Money,
-    bp: Breakpoint,
-) {
-    ui.card(|ui| allocations(ui, loaded, bp));
-    ui.add_space(space::MD);
-    ui.card(|ui| rebalance_table(ui, loaded, reserve_months, money));
-    ui.add_space(space::MD);
-    ui.card(|ui| holdings::show(ui, &loaded.data.portfolio.holdings, &mut state.sort, money));
-}
-
-// ── 配置：當前 vs 期望 ─────────────────────────────────────
-
-fn allocations(ui: &mut egui::Ui, loaded: &Loaded, bp: Breakpoint) {
+pub(super) fn show(ui: &mut egui::Ui, loaded: &Loaded, bp: Breakpoint) {
     ui.section_header("配置", "當前 vs 期望");
     // 借用 Portfolio 的配置資料，每一幀現算（5 類，成本可忽略）
     let gaps = allocation_gaps(&loaded.data.portfolio.allocations);
@@ -154,72 +129,6 @@ fn allocation_bar(ui: &mut egui::Ui, gap: &AllocationGap<'_>, scale: f64) {
         format::percent(a.current_ratio),
         format::percent(a.target_ratio)
     ));
-}
-
-// ── 再平衡試算 ─────────────────────────────────────────────
-
-/// 投資頁的準備金也用投資的 money 顯示（展示模式時一起 ×0.1），
-/// 這樣「各類價值 − 準備金 = 可配置總額」在畫面上加減起來還是對的。
-fn rebalance_table(ui: &mut egui::Ui, loaded: &Loaded, reserve_months: &mut u32, money: Money) {
-    ui.section_header("再平衡試算", "依準備金月數計算各類的目標值");
-    reserve::picker(ui, reserve_months);
-
-    let allocations = &loaded.data.portfolio.allocations;
-    let reserve = reserve::compute(loaded, *reserve_months);
-    let total: f64 = allocations.iter().map(|a| a.value).sum::<f64>() - reserve.amount;
-    ui.horizontal(|ui| {
-        ui.note(format!(
-            "準備金 {}　可配置總額 {}",
-            money.amount(reserve.amount),
-            money.amount(total)
-        ));
-        if loaded.derived.spending.avg_12.is_none() {
-            ui.note("（近 12 月平均算不出來，準備金視為 0）");
-        }
-    });
-    ui.add_space(space::SM);
-
-    let rows = rebalance(allocations, reserve.amount);
-    // TableBuilder 會借走 ui，表格裡面拿不到外層的 ui，所以顏色要先取出來
-    let neutral = ui.visuals().text_color();
-    framed_table(ui, |ui| {
-        widgets::table(ui)
-            .id_salt("rebalance")
-            // 類別欄吃掉剩下的寬度，數字欄就會靠到右邊
-            .column(Column::remainder().at_least(140.0))
-            .columns(number_column(96.0), 3)
-            .header(HEADER_HEIGHT, |mut header| {
-                header.col(|ui| header_cell(ui, "類別", false));
-                for title in ["現值", "目標值", "調整"] {
-                    header.col(|ui| header_cell(ui, title, true));
-                }
-            })
-            .body(|mut body| {
-                for row in &rows {
-                    body.row(ROW_HEIGHT, |mut tr| {
-                        tr.col(|ui| {
-                            if row.category == CASH_CATEGORY && reserve.amount > 0.0 {
-                                ui.label(format!("{}（已扣準備金）", row.category));
-                            } else {
-                                ui.label(row.category);
-                            }
-                        });
-                        tr.col(|ui| number_cell(ui, money.amount(row.current)));
-                        tr.col(|ui| number_cell(ui, money.amount(row.target)));
-                        // 調整是「買進／賣出」，不是漲跌，不用紅綠
-                        tr.col(|ui| {
-                            number_cell(
-                                ui,
-                                egui::RichText::new(money.signed_amount(row.adjustment))
-                                    .color(neutral),
-                            );
-                        });
-                    });
-                }
-            });
-    });
-    ui.add_space(space::SM);
-    ui.note("調整：正數＝買進／補足，負數＝賣出／減碼");
 }
 
 #[cfg(test)]

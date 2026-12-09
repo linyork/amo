@@ -1,14 +1,14 @@
 //! 各頁面共用的元件：卡片、區塊標題、側邊欄項目、表格。
 //!
 //! 主要用 **extension trait**（`UiExt`）提供：`Ui` 是 egui 的型別，我們不能直接幫它加方法，
-//! 但可以定義自己的 trait 並 `impl UiExt for Ui`。之後只要 `use crate::views::widgets::UiExt;`，
+//! 但可以定義自己的 trait 並 `impl UiExt for Ui`。之後只要 `use crate::ui::widgets::UiExt;`，
 //! 就能寫 `ui.card(|ui| …)`，和 egui 原生的 `ui.label(…)` 一樣自然。
 
 use eframe::egui::{self, Align, Layout, Response, RichText, Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
 
-use crate::layout;
-use crate::theme::{self, palette, space, text};
+use crate::ui::layout;
+use crate::ui::theme::{self, palette, space, text};
 
 /// 表格的列高、表頭高
 pub const ROW_HEIGHT: f32 = 28.0;
