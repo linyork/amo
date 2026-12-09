@@ -4,7 +4,11 @@
 //! 但可以定義自己的 trait 並 `impl UiExt for Ui`。之後只要 `use crate::ui::widgets::UiExt;`，
 //! 就能寫 `ui.card(|ui| …)`，和 egui 原生的 `ui.label(…)` 一樣自然。
 
-use eframe::egui::{self, Align, Layout, Response, RichText, Sense, Ui, Vec2};
+use std::f32::consts::TAU;
+
+use eframe::egui::{
+    self, Align, Color32, Layout, Pos2, Response, RichText, Sense, Shape, Stroke, Ui, Vec2,
+};
 use egui_extras::{Column, TableBuilder};
 
 use crate::ui::layout;
@@ -321,4 +325,79 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     response
+}
+
+/// 「重新整理」圖示按鈕：滑鼠移上去顯示文字提示。`enabled = false` 時變淡、點不了（正在讀取）。
+///
+/// 圖示用 Painter 自己畫（一段圓弧＋箭頭），不靠字型：
+/// egui 預設沒有內建圖示字型，用 `⟳` 這類符號的話，Windows 和 macOS 可能長得不一樣，甚至變成方塊。
+pub fn refresh_button(ui: &mut Ui, enabled: bool) -> Response {
+    let response = ui
+        .add_enabled(enabled, egui::Button::new("").min_size(Vec2::splat(28.0)))
+        .on_hover_text("重新整理")
+        .on_disabled_hover_text("讀取中…");
+    let color = if enabled {
+        ui.visuals().widgets.style(&response).fg_stroke.color
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    ui.painter()
+        .extend(refresh_icon(response.rect.center(), 7.0, color));
+    response
+}
+
+/// 圖示從右上方開始，順時針繞大約 4/5 圈，終點在正上方偏左，箭頭朝右（↻）。
+const ARC_START: f32 = -TAU * 40.0 / 360.0;
+const ARC_SWEEP: f32 = TAU * 290.0 / 360.0;
+
+/// 重新整理圖示的形狀：圓弧（折線）＋終點的三角形箭頭。和畫圖分開，才能不靠畫面測試。
+///
+/// 螢幕座標的 y 軸朝下，所以角度變大是順時針。
+fn refresh_icon(center: Pos2, radius: f32, color: Color32) -> Vec<Shape> {
+    const STEPS: usize = 24;
+    let at = |angle: f32| center + Vec2::angled(angle) * radius;
+    let points: Vec<Pos2> = (0..=STEPS)
+        .map(|i| at(ARC_START + ARC_SWEEP * i as f32 / STEPS as f32))
+        .collect();
+
+    // 箭頭沿著終點的切線方向（順時針前進的方向）
+    let end_angle = ARC_START + ARC_SWEEP;
+    let end = at(end_angle);
+    let dir = Vec2::angled(end_angle + TAU / 4.0);
+    let normal = dir.rot90();
+    let back = end - dir * 2.0;
+    let head = vec![end + dir * 3.0, back + normal * 3.5, back - normal * 3.5];
+
+    vec![
+        Shape::line(points, Stroke::new(1.8, color)),
+        Shape::convex_polygon(head, color, Stroke::NONE),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eframe::egui::Rect;
+
+    #[test]
+    fn refresh_icon_stays_inside_button() {
+        let center = Pos2::new(14.0, 14.0);
+        let button = Rect::from_center_size(center, Vec2::splat(28.0));
+        let shapes = refresh_icon(center, 7.0, Color32::WHITE);
+        assert_eq!(shapes.len(), 2);
+        for shape in &shapes {
+            assert!(
+                button.contains_rect(shape.visual_bounding_rect()),
+                "{shape:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn arrow_points_clockwise_at_the_top() {
+        // 終點在上半部（y 比圓心小），箭頭往右（x 方向為正）
+        let end_angle = ARC_START + ARC_SWEEP;
+        assert!(Vec2::angled(end_angle).y < 0.0);
+        assert!(Vec2::angled(end_angle + TAU / 4.0).x > 0.0);
+    }
 }

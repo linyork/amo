@@ -22,7 +22,7 @@ use crate::tab::Tab;
 use crate::ui::layout::{Breakpoint, CONTENT_MAX_WIDTH};
 use crate::ui::theme;
 // 把 trait 引進來，`ui.card(…)`、`ui.nav_item(…)` 這些方法才看得到
-use crate::ui::widgets::UiExt;
+use crate::ui::widgets::{UiExt, refresh_button};
 
 impl AmoApp {
     /// 畫整個畫面。和 `App::ui` 分開：預覽截圖（`tests/preview.rs`）沒有 `eframe::Frame`，直接呼叫這個。
@@ -191,10 +191,7 @@ impl AmoApp {
             }
             let loading = self.fetch.is_loading();
             ui.horizontal(|ui| {
-                if ui
-                    .add_enabled(!loading, egui::Button::new("重新整理"))
-                    .clicked()
-                {
+                if refresh_button(ui, !loading).clicked() {
                     self.refresh(ui.ctx());
                 }
                 if loading {
@@ -220,10 +217,7 @@ impl AmoApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let loading = self.fetch.is_loading();
-                if ui
-                    .add_enabled(!loading, egui::Button::new("重新整理"))
-                    .clicked()
-                {
+                if refresh_button(ui, !loading).clicked() {
                     self.refresh(ui.ctx());
                 }
                 if loading {
