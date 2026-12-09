@@ -103,6 +103,8 @@ impl AmoApp {
             ui.card(|ui| settings::display(ui, &mut self.privacy));
             ui.add_space(theme::space::MD);
             let outcome = ui.card(|ui| settings::show(ui, form));
+            ui.add_space(theme::space::MD);
+            ui.card(settings::about);
             // form 的借用到上一行就結束了，這裡才能改 self.settings
             match outcome {
                 Some(settings::Outcome::Saved) => {

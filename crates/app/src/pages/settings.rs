@@ -19,6 +19,12 @@ use crate::ui::format::Privacy;
 use crate::ui::theme::space;
 use crate::ui::widgets::UiExt;
 
+/// app 的版本號，例如 `"0.1.0"`。
+///
+/// `env!` 在**編譯時**讀 cargo 提供的環境變數，把根目錄 `Cargo.toml` 的 `version` 直接寫進執行檔；
+/// 讀不到是編譯錯誤，不會等到執行時才出事。發新版時改 `Cargo.toml` 的 version，這裡就跟著變。
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 /// 設定畫面這一幀的結果：按了儲存（而且成功）或取消。什麼都沒按就是 `None`。
 pub enum Outcome {
     Saved,
@@ -129,4 +135,26 @@ fn pick_key_file() -> Option<PathBuf> {
         dialog = dialog.set_directory(dir);
     }
     dialog.pick_file()
+}
+
+/// 關於：app 名稱與版本號。
+pub fn about(ui: &mut egui::Ui) {
+    ui.section_header("關於", "");
+    ui.add_space(space::SM);
+    ui.horizontal(|ui| {
+        ui.label("資產管理總覽");
+        ui.note(format!("版本 {VERSION}"));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_is_semver() {
+        let parts: Vec<&str> = VERSION.split('.').collect();
+        assert_eq!(parts.len(), 3, "{VERSION}");
+        assert!(parts.iter().all(|p| p.parse::<u32>().is_ok()), "{VERSION}");
+    }
 }
