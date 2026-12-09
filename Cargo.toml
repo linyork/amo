@@ -10,3 +10,10 @@ publish = false
 [workspace.lints.clippy]
 # 對應 CLAUDE.md：不要到處 unwrap()；真的需要時用 expect("原因") 說明
 unwrap_used = "warn"
+
+# `cargo build --release` 用的設定（發行用）。平常 `cargo run` 走 dev profile，不受影響。
+# 用比較久的建置時間，換更快、更小的執行檔。
+[profile.release]
+lto = true        # 連結時跨 crate 一起最佳化，用不到的程式碼會被拿掉
+codegen-units = 1 # 不切成多塊平行編譯，讓最佳化看到完整的程式
+strip = true      # 拿掉除錯符號

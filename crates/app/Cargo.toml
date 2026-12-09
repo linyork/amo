@@ -18,3 +18,13 @@ serde_json = "1.0.157"
 
 [lints]
 workspace = true
+
+# Cargo 本身忽略 `package.metadata`，這段是給 cargo-bundle（打包 macOS .app）讀的
+[package.metadata.bundle]
+name = "Amo"
+identifier = "io.github.linyork.amo"
+category = "public.app-category.finance"
+short_description = "資產管理總覽"
+
+[package.metadata.bundle.osx]
+minimum_system_version = "11.0"
