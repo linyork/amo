@@ -46,6 +46,7 @@ crates/core/
 │  ├─ trend.rs            總資產走勢：每日序列、期間變化、回撤
 │  ├─ allocation.rs       投資：配置差距、再平衡、持倉列
 │  ├─ health.rs           資料健康檢查（快照、消費太久沒更新）
+│  ├─ freedom.rs          財務自由進度（4% 法則：目標 = 年支出 × 25）
 │  ├─ cashflow.rs         收支：宣告子模組並重新匯出（pub use）
 │  ├─ cashflow/
 │  │  ├─ monthly.rs       每月合計（缺的月份補 0）
@@ -109,6 +110,8 @@ crates/app/
 │     ├─ header.rs        頁面標題下方的摘要
 │     ├─ reserve.rs       準備金月數選擇器（投資、收支共用）
 │     ├─ overview.rs      總覽頁
+│     ├─ overview/
+│     │  └─ freedom.rs       財務自由進度卡片
 │     ├─ invest.rs        投資頁
 │     ├─ invest/
 │     │  ├─ allocations.rs   配置：當前 vs 期望
@@ -149,9 +152,9 @@ Rust 有兩種測試，放的位置不同：
 
 | crate | 單元測試 | 整合測試（`tests/`） | 測試資料 |
 |---|---|---|---|
-| core | 51 個，分散在各計算模組；共用工具在 `src/test_util.rs` | 10 個：`spending_to_rebalance`、`asset_history` | 程式裡直接寫的假數字 |
+| core | 55 個，分散在各計算模組；共用工具在 `src/test_util.rs` | 10 個：`spending_to_rebalance`、`asset_history` | 程式裡直接寫的假數字 |
 | sheets | 38 個：設定檔檢查、認證、儲存格轉型、三個分頁的解析 | 3 個：`parse_batch_get` | `tests/fixtures/batch_get.json` |
-| app | 78 個：格式、RWD、排序、圓環幾何、快取、表單檢查等**不需要畫面**的邏輯 | 1 個：`preview`（預設略過，要 GPU） | `tests/common/fixtures.rs` |
+| app | 85 個：格式、RWD、排序、圓環幾何、快取、表單檢查等**不需要畫面**的邏輯 | 1 個：`preview`（預設略過，要 GPU） | `tests/common/fixtures.rs` |
 
 幾個約定：
 - **畫面程式碼裡的計算抽成純函式**再測（例如配置條的位置 `bar_geometry`、圓環的 `hit_test`），不需要真的開視窗。
