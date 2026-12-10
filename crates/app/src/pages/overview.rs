@@ -1,4 +1,6 @@
-//! 總覽頁（PLAN §4）：KPI 卡片、總資產走勢、回撤。
+//! 總覽頁（PLAN §4）：KPI 卡片、財務自由進度、總資產走勢、回撤。
+
+mod freedom;
 
 use amo_core::allocation::CASH_CATEGORY;
 use amo_core::model::Portfolio;
@@ -22,10 +24,15 @@ pub struct State {
     pub period: Period,
 }
 
-/// 畫總覽頁：數字卡片、總資產走勢（可切期間）、回撤。
+/// 畫總覽頁：數字卡片、財務自由進度、總資產走勢（可切期間）、回撤。
 pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money) {
     kpi_cards(ui, loaded, money);
     ui.add_space(space::MD);
+    // 沒有支出資料就整張不畫（不是畫一張「算不出來」的空卡）
+    if let Some(progress) = &loaded.derived.freedom {
+        ui.card(|ui| freedom::show(ui, progress, money));
+        ui.add_space(space::MD);
+    }
     ui.card(|ui| asset_trend(ui, loaded, state, money));
     ui.add_space(space::MD);
     ui.card(|ui| drawdown(ui, loaded, state.period, money));
