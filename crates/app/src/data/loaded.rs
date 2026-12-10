@@ -11,7 +11,6 @@ use amo_core::cashflow::{
     self, CategoryStat, MonthTotals, Reserve, SpendingSummary, category_breakdown, monthly_totals,
     spending_summary,
 };
-use amo_core::freedom::{FreedomProgress, freedom_progress};
 use amo_core::health::{self, Issue};
 use amo_core::model::{AssetPoint, Portfolio};
 use amo_core::trend::{
@@ -38,8 +37,6 @@ pub struct Derived {
     pub latest_expense: Option<NaiveDate>,
     /// 現金可撐幾個月
     pub runway: Option<f64>,
-    /// 財務自由進度；沒有完整月的支出資料時是 `None`
-    pub freedom: Option<FreedomProgress>,
     /// 支出分類（第一層）。下鑽的子分類等使用者點了再算。
     pub categories: Vec<CategoryStat>,
     /// 資料健康檢查（快照、消費太久沒更新）。和「今天」有關，所以跟著跨午夜重算。
@@ -57,7 +54,6 @@ impl Derived {
             drawdown: drawdown_series(&daily),
             drawdown_summary: drawdown_summary(&daily),
             runway: cashflow::months_of_runway(portfolio.summary.cash_total, spending.avg_12),
-            freedom: freedom_progress(portfolio.summary.total_assets, &spending),
             latest_expense: cashflow::latest_date(&portfolio.transactions),
             categories: category_breakdown(&portfolio.transactions, today, None),
             health: health::check(&portfolio.asset_history, &portfolio.transactions, today),

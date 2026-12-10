@@ -75,6 +75,8 @@ impl AmoApp {
             fetch,
             cache_path,
             notice,
+            // 4. 財務自由進度的報酬、年數、花費來源和預算（本機的 freedom.toml）
+            overview: overview::State::load_saved(),
             ..Self::empty()
         }
     }
@@ -109,6 +111,11 @@ impl AmoApp {
         self.settings = Some(settings::Form::default());
     }
 
+    /// 打開財務自由進度的花費設定蓋板（不讀本機預算檔，從起始內容開始）。給預覽截圖用。
+    pub fn open_budget_editor(&mut self) {
+        self.overview.freedom.open_editor();
+    }
+
     /// 切換「隱藏金額」。給預覽截圖用；app 裡是設定畫面的開關直接改 `privacy`。
     pub fn set_hide_amounts(&mut self, on: bool) {
         self.privacy.hide_amounts = on;
@@ -140,7 +147,13 @@ impl AmoApp {
     /// 切換頁面。從設定畫面點頁面 = 不存檔離開。
     pub fn open_tab(&mut self, tab: Tab) {
         self.tab = tab;
+        self.close_settings();
+    }
+
+    /// 關掉設定畫面，連同「花費設定」還沒儲存的草稿一起丟掉。
+    fn close_settings(&mut self) {
         self.settings = None;
+        self.overview.freedom.discard_settings_draft();
     }
 
     /// 打開設定畫面；已經開著就不重新讀檔（不然正在打的字會被蓋掉）。

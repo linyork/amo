@@ -1,5 +1,6 @@
 //! 總覽頁（PLAN §4）：KPI 卡片、財務自由進度、總資產走勢、回撤。
 
+mod budget;
 mod freedom;
 
 use amo_core::allocation::CASH_CATEGORY;
@@ -18,10 +19,31 @@ use crate::ui::widgets::{Kpi, UiExt, kpi_row};
 const HEDGE_CATEGORY: &str = "避險";
 
 /// 總覽頁自己的 UI 狀態（切換分頁再回來時要保留）。
+///
+/// 可以 `#[derive(Default)]`：每個欄位的型別都有合理的 `Default`。
+/// `freedom::State` 的預設值不是 0（提領率 0% 沒有意義），所以它自己手寫了 `Default`。
 #[derive(Debug, Default)]
 pub struct State {
     /// 走勢圖的期間，預設 1 年
     pub period: Period,
+    /// 財務自由進度的三個假設
+    pub freedom: freedom::State,
+}
+
+impl State {
+    /// 正式啟動用：財務自由進度要讀本機的預算檔，其他照預設。
+    pub fn load_saved() -> Self {
+        State {
+            freedom: freedom::State::load_saved(),
+            ..State::default()
+        }
+    }
+}
+
+/// 設定頁的「花費設定」區塊（和財務自由進度的蓋板共用版面）。
+/// `assets`：總資產；還沒有任何資料時是 `None`。
+pub fn budget_settings(ui: &mut egui::Ui, state: &mut State, assets: Option<f64>, money: Money) {
+    budget::settings_section(ui, &mut state.freedom, assets, money);
 }
 
 /// 畫總覽頁：數字卡片、財務自由進度、總資產走勢（可切期間）、回撤。
@@ -29,8 +51,8 @@ pub fn show(ui: &mut egui::Ui, loaded: &Loaded, state: &mut State, money: Money)
     kpi_cards(ui, loaded, money);
     ui.add_space(space::MD);
     // 沒有支出資料就整張不畫（不是畫一張「算不出來」的空卡）
-    if let Some(progress) = &loaded.derived.freedom {
-        ui.card(|ui| freedom::show(ui, progress, money));
+    if freedom::available(loaded) {
+        ui.card(|ui| freedom::show(ui, loaded, &mut state.freedom, money));
         ui.add_space(space::MD);
     }
     ui.card(|ui| asset_trend(ui, loaded, state, money));

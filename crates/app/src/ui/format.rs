@@ -55,6 +55,11 @@ impl Money {
         factor: 1.0,
     };
 
+    /// 顯示的就是真實金額（沒有隱藏、沒有縮放）。讓使用者輸入金額的地方，只在這時候開放編輯。
+    pub fn is_exact(self) -> bool {
+        !self.hidden && self.factor == 1.0
+    }
+
     /// 金額，例如 `1,234,567`；隱藏時是 `***`。
     pub fn amount(self, value: f64) -> String {
         self.show(value, amount)

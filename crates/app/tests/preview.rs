@@ -79,12 +79,24 @@ fn preview_pages() {
     let mut settings = app(Tab::Overview);
     settings.open_blank_settings();
     render_app(settings, WIDE, Theme::Light, "settings-light");
+    // 整頁：看得到最下面的「花費設定」
+    let mut settings = app(Tab::Overview);
+    settings.open_blank_settings();
+    render_app(settings, FULL, Theme::Light, "settings-full");
 
     // 暗色＋開關打開的樣子
     let mut settings = app(Tab::Overview);
     settings.open_blank_settings();
     settings.set_hide_amounts(true);
     render_app(settings, WIDE, Theme::Dark, "settings-dark");
+
+    // 財務自由進度的花費設定蓋板（起始內容）
+    let mut budget = app(Tab::Overview);
+    budget.open_budget_editor();
+    render_app(budget, WIDE, Theme::Light, "overview-budget-light");
+    let mut budget = app(Tab::Overview);
+    budget.open_budget_editor();
+    render_app(budget, WIDE, Theme::Dark, "overview-budget-dark");
 }
 
 const FULL: Vec2 = Vec2::new(1280.0, 1900.0);

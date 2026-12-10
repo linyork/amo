@@ -17,6 +17,8 @@ egui_plot = "0.39"
 rfd = "0.18"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+# 花費預算存成本機的 budget.toml（人看得懂、可以手動備份）
+toml = "1"
 
 [dev-dependencies]
 # 只在 `cargo test` 時編譯：用假資料把畫面畫成 PNG（tests/preview.rs），不影響發行版

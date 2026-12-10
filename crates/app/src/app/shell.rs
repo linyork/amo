@@ -104,14 +104,22 @@ impl AmoApp {
             ui.add_space(theme::space::MD);
             let outcome = ui.card(|ui| settings::show(ui, form));
             ui.add_space(theme::space::MD);
+            // 花費設定：和總覽頁財務自由進度的蓋板同一套版面（裡面三張卡片），
+            // 外面再用一張卡片把標題、三張卡片、按鈕整個框起來，和上面的設定區塊並列
+            let assets = self
+                .data
+                .as_ref()
+                .map(|loaded| loaded.data.portfolio.summary.total_assets);
+            ui.card(|ui| overview::budget_settings(ui, &mut self.overview, assets, investment));
+            ui.add_space(theme::space::MD);
             ui.card(settings::about);
             // form 的借用到上一行就結束了，這裡才能改 self.settings
             match outcome {
                 Some(settings::Outcome::Saved) => {
-                    self.settings = None;
+                    self.close_settings();
                     self.refetch(ui.ctx());
                 }
-                Some(settings::Outcome::Cancelled) => self.settings = None,
+                Some(settings::Outcome::Cancelled) => self.close_settings(),
                 None => {}
             }
             return;

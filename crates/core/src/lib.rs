@@ -5,6 +5,7 @@
 //! chrono 也關掉了 `clock` feature，所以連「讀系統時間」都做不到，`today` 只能由呼叫端傳進來。
 
 pub mod allocation;
+pub mod budget;
 pub mod cashflow;
 pub mod freedom;
 pub mod health;
