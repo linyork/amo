@@ -7,6 +7,16 @@
 
 > 🔒 Sheet ID、service account 金鑰只放在本機的設定檔（`config.toml`），不進 git、不寫在程式碼裡。
 
+### 本機檔案
+
+app 只讀試算表、不寫入；使用者在 app 裡輸入的東西存在本機，都在 repo 外面、不會進 git。
+
+| 檔案 | 位置 | 內容 |
+|---|---|---|
+| `config.toml` | 設定資料夾（Windows：`%APPDATA%mo\config\`） | Sheet ID、金鑰檔路徑 |
+| `freedom.toml` | 和 `config.toml` 同一個資料夾，分開的檔案 | 財務自由進度：`[freedom]` 是預期年報酬、要撐幾年、每月花費來源（一改就存）；`[budget]` 是花費預算（每月固定花費、年度大額開銷，在總覽頁的「設定」蓋板或設定頁的「花費設定」編輯）。可以手動備份或修改；早期版本的 `budget.toml` 會自動接手 |
+| 快取 JSON | 快取資料夾 | 上次抓到的資料，下次啟動先顯示 |
+
 ## 專案結構
 
 ### 整體分層
@@ -46,7 +56,8 @@ crates/core/
 │  ├─ trend.rs            總資產走勢：每日序列、期間變化、回撤
 │  ├─ allocation.rs       投資：配置差距、再平衡、持倉列
 │  ├─ health.rs           資料健康檢查（快照、消費太久沒更新）
-│  ├─ freedom.rs          財務自由進度（4% 法則：目標 = 年支出 × 25）
+│  ├─ freedom.rs          財務自由進度：安全提領上限（依報酬、年數）、目標、實際提領率、能撐幾年；卡片設定（Settings）的範圍檢查
+│  ├─ budget.rs           花費預算：每月固定花費、年度大額開銷的小計與年總開銷
 │  ├─ cashflow.rs         收支：宣告子模組並重新匯出（pub use）
 │  ├─ cashflow/
 │  │  ├─ monthly.rs       每月合計（缺的月份補 0）
@@ -96,6 +107,7 @@ crates/app/
 │  ├─ data/
 │  │  ├─ fetch.rs         在背景 thread 抓資料，不卡住畫面
 │  │  ├─ cache.rs         本機快取：下次啟動先顯示上次的資料
+│  │  ├─ freedom.rs       財務自由進度的設定與預算存成本機的 freedom.toml
 │  │  └─ loaded.rs        畫面用的資料（Loaded）＋進來時先算好的衍生值（Derived）
 │  ├─ ui.rs               跨頁共用的 UI 基礎                              ≈ Blade components＋CSS
 │  ├─ ui/
@@ -111,7 +123,8 @@ crates/app/
 │     ├─ reserve.rs       準備金月數選擇器（投資、收支共用）
 │     ├─ overview.rs      總覽頁
 │     ├─ overview/
-│     │  └─ freedom.rs       財務自由進度卡片
+│     │  ├─ freedom.rs       財務自由進度卡片（報酬、年數滑桿，每月花費輸入）
+│     │  └─ budget.rs        花費設定（每月、年度項目，即時算目標與達成率）：蓋板和設定頁共用同一套版面
 │     ├─ invest.rs        投資頁
 │     ├─ invest/
 │     │  ├─ allocations.rs   配置：當前 vs 期望
@@ -152,9 +165,9 @@ Rust 有兩種測試，放的位置不同：
 
 | crate | 單元測試 | 整合測試（`tests/`） | 測試資料 |
 |---|---|---|---|
-| core | 55 個，分散在各計算模組；共用工具在 `src/test_util.rs` | 10 個：`spending_to_rebalance`、`asset_history` | 程式裡直接寫的假數字 |
+| core | 77 個，分散在各計算模組；共用工具在 `src/test_util.rs` | 10 個：`spending_to_rebalance`、`asset_history` | 程式裡直接寫的假數字 |
 | sheets | 38 個：設定檔檢查、認證、儲存格轉型、三個分頁的解析 | 3 個：`parse_batch_get` | `tests/fixtures/batch_get.json` |
-| app | 85 個：格式、RWD、排序、圓環幾何、快取、表單檢查等**不需要畫面**的邏輯 | 1 個：`preview`（預設略過，要 GPU） | `tests/common/fixtures.rs` |
+| app | 108 個：格式、RWD、排序、圓環幾何、快取、表單檢查等**不需要畫面**的邏輯 | 1 個：`preview`（預設略過，要 GPU） | `tests/common/fixtures.rs` |
 
 幾個約定：
 - **畫面程式碼裡的計算抽成純函式**再測（例如配置條的位置 `bar_geometry`、圓環的 `hit_test`），不需要真的開視窗。
